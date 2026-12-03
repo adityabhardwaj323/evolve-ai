@@ -25,7 +25,7 @@ Audit date: 2026-12-03. This is a source review plus local automated checks, not
 - Project IDs are ownership-checked when attaching conversations. Feedback corrections are filtered for secrets and create candidates rather than approving memories.
 - Client errors are generic while server diagnostics are redacted. Security headers and environment-conditioned CSP are configured.
 - Admin routes expose user emails only to authenticated account IDs explicitly listed in `ADMIN_USER_IDS`; overview responses are `private, no-store`. Email-only authorization is intentionally not used because the app does not verify email ownership.
-- Platform provider credentials are encrypted with the existing AES-GCM/HKDF helper using a platform-specific AAD identity; admin list responses contain masks only. Shared use in chat remains disabled pending usage limits.
+- Platform provider credentials are encrypted with the existing AES-GCM/HKDF helper using a platform-specific AAD identity; admin list responses contain masks only. Authenticated users can use enabled platform keys as a fallback; their own provider key takes priority.
 
 ## Test evidence
 

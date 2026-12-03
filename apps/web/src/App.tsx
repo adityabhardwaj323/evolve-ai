@@ -67,6 +67,8 @@ export type ActiveTab =
   | 'settings'
   | 'admin';
 
+type PlatformProvider = { providerType: ProviderType; defaultModel: string };
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [currentUser, setCurrentUser] = useState<{ id: string; email: string; name: string } | null>(null);
@@ -85,6 +87,7 @@ export default function App() {
   // Connected providers state
   const [credentials, setCredentials] = useState<ProviderCredentialPublic[]>([]);
   const [supportedProviders, setSupportedProviders] = useState<ProviderMetadata[]>([]);
+  const [platformProviders, setPlatformProviders] = useState<PlatformProvider[]>([]);
 
   useEffect(() => {
     checkAuth();
@@ -113,14 +116,16 @@ export default function App() {
   };
 
   const loadGlobalData = async () => {
-    const [creds, supported, adminAccess] = await Promise.all([
+    const [creds, supported, adminAccess, platform] = await Promise.all([
       ProvidersApi.getCredentials(),
       ProvidersApi.getSupported(),
       AdminApi.getAccess(),
+      ProvidersApi.getPlatform(),
     ]);
     setCredentials(creds);
     setSupportedProviders(supported);
     setIsAdmin(adminAccess);
+    setPlatformProviders(platform);
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -257,7 +262,7 @@ export default function App() {
           </div>
           <button onClick={() => setActiveTab('settings')} className="w-full p-2.5 rounded-xl bg-violet-400/[0.07] border border-violet-300/[0.12] flex items-center gap-2.5 text-left hover:bg-violet-400/[0.11] transition-colors">
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            <div className="text-[11px] leading-tight flex-1"><span className="font-semibold text-slate-200">{credentials.length ? `${credentials.length} model connection${credentials.length === 1 ? '' : 's'}` : 'Connect your first model'}</span><p className="text-slate-500 text-[10px] mt-1">Encrypted key storage</p></div>
+            <div className="text-[11px] leading-tight flex-1"><span className="font-semibold text-slate-200">{credentials.length ? `${credentials.length} personal key${credentials.length === 1 ? '' : 's'}` : platformProviders.length ? `${platformProviders.length} shared provider${platformProviders.length === 1 ? '' : 's'} available` : 'Connect your first model'}</span><p className="text-slate-500 text-[10px] mt-1">Provider access in Settings</p></div>
             <ArrowUpRight className="h-3.5 w-3.5 text-slate-500" />
           </button>
         </div>
@@ -284,14 +289,16 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardView
               credentials={credentials}
+              platformProviders={platformProviders}
               onNavigate={setActiveTab}
-              hasConnectedProvider={credentials.length > 0}
+              hasConnectedProvider={credentials.length > 0 || platformProviders.length > 0}
             />
           )}
           {activeTab === 'workspace' && (
             <WorkspaceView
               credentials={credentials}
               supportedProviders={supportedProviders}
+              platformProviders={platformProviders}
               onNavigateToProviders={() => setActiveTab('settings')}
             />
           )}
@@ -308,7 +315,7 @@ export default function App() {
           {activeTab === 'graph' && <KnowledgeGraphView />}
           {activeTab === 'feedback' && <FeedbackView />}
           {activeTab === 'evolution' && <EvolutionView />}
-          {activeTab === 'admin' && isAdmin && <AdminView />}
+          {activeTab === 'admin' && isAdmin && <AdminView onRefresh={loadGlobalData} />}
           {activeTab !== 'dashboard' &&
             activeTab !== 'workspace' &&
             activeTab !== 'compare' &&
@@ -426,7 +433,7 @@ function LandingPage({
 
         <section id="how-it-works" className="landing-process border-y border-white/[0.055]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-16 md:py-20"><div className="eyebrow"><Zap className="h-3.5 w-3.5"/> A SIMPLE START</div><div className="mt-7 grid md:grid-cols-3 gap-7">{[{n:'01',t:'Connect a model',d:'Use a key you own. EvolveAI encrypts it and keeps it on the server.'},{n:'02',t:'Bring your work together',d:'Create projects and keep related conversations and goals organized.'},{n:'03',t:'Build context with control',d:'Review memory candidates, choose what to keep, and control when memories are used.'}].map((item) => <div key={item.n} className="flex gap-4"><span className="process-number">{item.n}</span><div><h3 className="text-sm font-medium text-white">{item.t}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{item.d}</p></div></div>)}</div></div></section>
 
-        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24"><div className="grid lg:grid-cols-2 gap-5"><article className="access-card access-card-byo rounded-2xl p-6 md:p-8"><div className="feature-icon"><KeyRound className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Available now</p><h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2><p className="mt-3 text-sm leading-6 text-slate-400">Connect your own supported provider key and use it for your requests. Your provider may charge your account directly.</p></article><article className="access-card access-card-platform rounded-2xl p-6 md:p-8"><div className="feature-icon"><Sparkles className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Platform credits</p><h2 className="mt-2 text-xl font-semibold text-white">Shared access, with clear limits</h2><p className="mt-3 text-sm leading-6 text-slate-400">The owner can configure platform provider keys. Shared access will be enabled once usage limits are set, so users never see those raw keys.</p></article></div><div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Start with EvolveAI <ArrowUpRight className="h-4 w-4"/></button></div></section>
+        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24"><div className="grid lg:grid-cols-2 gap-5"><article className="access-card access-card-byo rounded-2xl p-6 md:p-8"><div className="feature-icon"><KeyRound className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Available now</p><h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2><p className="mt-3 text-sm leading-6 text-slate-400">Connect your own supported provider key and use it for your requests. Your provider may charge your account directly.</p></article><article className="access-card access-card-platform rounded-2xl p-6 md:p-8"><div className="feature-icon"><Sparkles className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Owner-funded access</p><h2 className="mt-2 text-xl font-semibold text-white">Use EvolveAI provider access</h2><p className="mt-3 text-sm leading-6 text-slate-400">When the owner enables a provider, you can chat without adding your own key. Requests use the owner’s provider account and are subject to that provider’s pricing and limits. Your BYOK key takes priority when connected.</p></article></div><div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Start with EvolveAI <ArrowUpRight className="h-4 w-4"/></button></div></section>
       </main>
 
       <footer className="border-t border-white/[0.06]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-slate-600"><span>© {new Date().getFullYear()} EvolveAI · Your models. Your context.</span><span className="flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400"/>Your memories stay under your control.</span></div></footer>
@@ -744,15 +751,18 @@ function EvolutionView() {
 // -------------------------------------------------------------
 function DashboardView({
   credentials,
+  platformProviders,
   onNavigate,
   hasConnectedProvider,
 }: {
   credentials: ProviderCredentialPublic[];
+  platformProviders: PlatformProvider[];
   onNavigate: (tab: ActiveTab) => void;
   hasConnectedProvider: boolean;
 }) {
   const [memoryStats, setMemoryStats] = useState<any>(null);
   const [projectCount, setProjectCount] = useState<number | null>(null);
+  const availableProviderCount = new Set([...credentials.map((credential) => credential.providerType), ...platformProviders.map((provider) => provider.providerType)]).size;
   useEffect(() => {
     MemoryApi.getStats().then(setMemoryStats).catch(() => setMemoryStats(null));
     ProjectsApi.list().then((projects) => setProjectCount(projects.length)).catch(() => setProjectCount(null));
@@ -776,7 +786,7 @@ function DashboardView({
               {hasConnectedProvider ? (
                 <button onClick={() => onNavigate('workspace')} className="primary-action"><MessageSquare className="h-4 w-4" /> Start a conversation <ArrowUpRight className="h-4 w-4" /></button>
               ) : (
-                <button onClick={() => onNavigate('providers')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>
+                <button onClick={() => onNavigate('settings')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>
               )}
               <button onClick={() => onNavigate('projects')} className="secondary-action"><FolderKanban className="h-4 w-4" /> Explore projects</button>
             </div>
@@ -789,7 +799,7 @@ function DashboardView({
               <div className="setup-line" />
               <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-current' : ''}`}>2</span><div><span className="block text-xs text-slate-200">Start a workspace</span><span className="block mt-1 text-[10px] text-slate-500">Keep chats with your projects</span></div></div>
             </div>
-            <button onClick={() => onNavigate(hasConnectedProvider ? 'workspace' : 'providers')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasConnectedProvider ? 'Continue to workspace' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
+            <button onClick={() => onNavigate(hasConnectedProvider ? 'workspace' : 'settings')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasConnectedProvider ? 'Continue to workspace' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
           </div>
         </div>
       </div>
@@ -800,8 +810,9 @@ function DashboardView({
             <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Model connections</span>
             <Zap className="h-4 w-4 text-violet-300" />
           </div>
-          <div className="text-2xl font-semibold tracking-tight text-white">{credentials.length}<span className="text-sm font-normal text-slate-400 ml-2">connected</span></div>
-          <button onClick={() => onNavigate('providers')} className="metric-link">Manage keys <ArrowUpRight className="h-3 w-3" /></button>
+          <div className="text-2xl font-semibold tracking-tight text-white">{availableProviderCount}<span className="text-sm font-normal text-slate-400 ml-2">available</span></div>
+          {platformProviders.length > 0 && <p className="text-[10px] text-slate-500">Includes owner-funded provider access.</p>}
+          <button onClick={() => onNavigate('settings')} className="metric-link">Manage keys <ArrowUpRight className="h-3 w-3" /></button>
         </div>
 
         <div className="metric-card space-y-3">
@@ -835,7 +846,7 @@ function DashboardView({
   );
 }
 
-function AdminView() {
+function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [overview, setOverview] = useState<{
     totalUsers: number;
     activeUsersLast15Minutes: number;
@@ -879,6 +890,7 @@ function AdminView() {
       setShowKeyForm(false);
       const updated = await AdminApi.getPlatformProviders();
       if (updated.success && updated.data) setPlatformKeys(updated.data);
+      await onRefresh();
     } else setKeyError(result.error?.message || 'Could not save this provider key.');
     setSavingKey(false);
   };
@@ -886,7 +898,10 @@ function AdminView() {
   const removePlatformKey = async (providerType: ProviderType) => {
     if (!confirm(`Remove the shared ${providerType} key? Users will not be able to use that platform provider.`)) return;
     const result = await AdminApi.deletePlatformProvider(providerType);
-    if (result.success) setPlatformKeys((keys) => keys.filter((key) => key.provider_type !== providerType));
+    if (result.success) {
+      setPlatformKeys((keys) => keys.filter((key) => key.provider_type !== providerType));
+      await onRefresh();
+    }
     else setKeyError(result.error?.message || 'Could not remove the provider key.');
   };
 
@@ -904,7 +919,7 @@ function AdminView() {
         <section className="rounded-2xl border border-white/[0.075] bg-white/[0.02] overflow-hidden">
           <div className="p-5 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Platform provider keys</h3><p className="mt-1 text-xs text-slate-500">Keys entered here are encrypted and shared server-side. Provider usage is billed to your account.</p></div><button onClick={() => { setKeyError(''); setShowKeyForm((visible) => !visible); }} className="secondary-action self-start"><Plus className="h-3.5 w-3.5" /> Add platform key</button></div>
           <div className="p-5 space-y-4">
-            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-[11px] leading-5 text-amber-100/70">Shared-key access for users is not active yet. Set the platform usage limit before enabling chat requests with these keys.</div>
+            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-[11px] leading-5 text-amber-100/70">Enabled providers are available to all signed-in users who have not connected their own key for that provider. Requests use your provider account and have no EvolveAI token cap; provider pricing and provider-side limits still apply.</div>
             {keyError && <div className="p-3 rounded-xl border border-rose-300/15 bg-rose-300/[0.04] text-xs text-rose-200">{keyError}</div>}
             {platformKeys.length === 0 ? <p className="py-3 text-xs text-slate-500">No platform keys saved. Add a provider key here; it will remain masked after saving.</p> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{platformKeys.map((key) => <article key={key.id} className="provider-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className="provider-mark">{key.provider_type.slice(0,1).toUpperCase()}</span><div><h4 className="text-xs font-medium text-slate-200">{key.label}</h4><p className="text-[10px] text-slate-500 capitalize mt-1">{key.provider_type} · {key.default_model}</p></div></div><span className="text-[10px] font-mono text-slate-500">{key.masked_key}</span></div><button onClick={() => void removePlatformKey(key.provider_type)} className="mt-4 pt-3 border-t border-white/[0.06] w-full text-left text-[10px] text-rose-300/80 hover:text-rose-200">Remove key</button></article>)}</div>}
             {showKeyForm && <form onSubmit={savePlatformKey} className="grid md:grid-cols-2 gap-4 rounded-xl border border-violet-300/15 bg-violet-300/[0.025] p-4">
@@ -932,10 +947,12 @@ function AdminView() {
 function WorkspaceView({
   credentials,
   supportedProviders,
+  platformProviders,
   onNavigateToProviders,
 }: {
   credentials: ProviderCredentialPublic[];
   supportedProviders: ProviderMetadata[];
+  platformProviders: PlatformProvider[];
   onNavigateToProviders: () => void;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -971,7 +988,7 @@ function WorkspaceView({
 
   useEffect(() => {
     loadModelsForProvider(selectedProvider);
-  }, [selectedProvider]);
+  }, [selectedProvider, platformProviders]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -997,10 +1014,13 @@ function WorkspaceView({
 
   const loadModelsForProvider = async (pType: ProviderType) => {
     const models = await ProvidersApi.getSupportedModels(pType);
-    setAvailableModels(models);
-    if (models.length > 0) {
-      const defaultM = models.find((m) => m.isDefault)?.id || models[0].id;
-      setSelectedModel(defaultM);
+    const platformModel = platformProviders.find((provider) => provider.providerType === pType)?.defaultModel;
+    const catalog = platformModel && !models.some((model) => model.id === platformModel)
+      ? [...models, { id: platformModel, name: platformModel, provider: pType, isDefault: true }]
+      : models;
+    setAvailableModels(catalog);
+    if (catalog.length > 0) {
+      setSelectedModel(platformModel || catalog.find((m) => m.isDefault)?.id || catalog[0].id);
     }
   };
 
@@ -1034,8 +1054,9 @@ function WorkspaceView({
 
     // Check if provider is connected
     const hasCred = credentials.some((c) => c.providerType === selectedProvider);
-    if (!hasCred) {
-      alert(`Please connect an API key for ${selectedProvider} in the AI Providers tab before chatting.`);
+    const hasPlatformProvider = platformProviders.some((provider) => provider.providerType === selectedProvider);
+    if (!hasCred && !hasPlatformProvider) {
+      alert(`Connect your ${selectedProvider} API key in Settings, or choose a provider enabled by the platform owner.`);
       return;
     }
 
@@ -1232,9 +1253,10 @@ function WorkspaceView({
             >
               {supportedProviders.map((p) => {
                 const isConnected = credentials.some((c) => c.providerType === p.id);
+                const isPlatformEnabled = platformProviders.some((provider) => provider.providerType === p.id);
                 return (
                   <option key={p.id} value={p.id}>
-                    {p.name} {isConnected ? '✓' : '(Not Connected)'}
+                    {p.name} {isConnected ? '· Your key' : isPlatformEnabled ? '· Included' : '(Not connected)'}
                   </option>
                 );
               })}
@@ -1254,7 +1276,7 @@ function WorkspaceView({
             </select>
           </div>
 
-          {!credentials.some((c) => c.providerType === selectedProvider) && (
+          {!credentials.some((c) => c.providerType === selectedProvider) && !platformProviders.some((provider) => provider.providerType === selectedProvider) && (
             <button
               onClick={onNavigateToProviders}
               className="text-xs text-lavender-400 hover:text-lavender-300 flex items-center gap-1.5 font-medium"

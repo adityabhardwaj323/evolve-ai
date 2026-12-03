@@ -142,25 +142,43 @@ async function getDecryptedCredential(
   }
 
   const cred = await db.prepare(query).bind(...params).first<any>();
-  if (!cred) {
-    throw new Error(`No active API key connected for provider "${providerType}". Please connect your API key in AI Providers.`);
+  if (cred) {
+    const rawKey = await decryptCredential(
+      {
+        encryptedKey: cred.encrypted_key,
+        keyIv: cred.key_iv,
+        encryptionVersion: cred.encryption_version,
+      },
+      secret,
+      { userId, credentialId: cred.id }
+    );
+    return { credentialId: cred.id, rawKey, customEndpoint: cred.custom_endpoint };
+  }
+
+  // A specified personal credential is authoritative. Shared credentials are only
+  // a fallback for provider requests that do not select a particular BYOK key.
+  if (explicitCredentialId) {
+    throw new Error(`The selected API key is not available for provider "${providerType}".`);
+  }
+
+  const platformCredential = await db.prepare(
+    `SELECT id, encrypted_key, key_iv, encryption_version
+     FROM platform_provider_credentials WHERE provider_type = ? AND is_active = 1 LIMIT 1`
+  ).bind(providerType).first<any>();
+  if (!platformCredential) {
+    throw new Error(`No API key is available for provider "${providerType}". Connect your key in Settings or choose a provider with platform access.`);
   }
 
   const rawKey = await decryptCredential(
     {
-      encryptedKey: cred.encrypted_key,
-      keyIv: cred.key_iv,
-      encryptionVersion: cred.encryption_version,
+      encryptedKey: platformCredential.encrypted_key,
+      keyIv: platformCredential.key_iv,
+      encryptionVersion: platformCredential.encryption_version,
     },
     secret,
-    { userId, credentialId: cred.id }
+    { userId: 'platform', credentialId: platformCredential.id }
   );
-
-  return {
-    credentialId: cred.id,
-    rawKey,
-    customEndpoint: cred.custom_endpoint,
-  };
+  return { credentialId: platformCredential.id, rawKey, customEndpoint: undefined };
 }
 
 /**

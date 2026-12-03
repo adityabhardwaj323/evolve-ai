@@ -18,7 +18,7 @@ cp .env.example apps/web/.env.local
 
 For local Worker secrets, create `workers/api/.dev.vars` (ignored by Git) and set `ENCRYPTION_SECRET` to 32 random bytes encoded as 64 hexadecimal characters. Generate one locally; never reuse a key from another environment. The app uses opaque random sessions and does not require `SESSION_SECRET`.
 
-To enable the owner-only Admin console in a local environment, set `ADMIN_USER_IDS` to the authenticated account ID(s), comma-separated, in `workers/api/.dev.vars`. Do not use an email address as the authorization identity. Provider keys for BYOK are added by each user under **Settings → Bring your own API key**. Owner-managed platform keys can be stored in **Admin console**, but are not currently available to user chat requests.
+To enable the owner-only Admin console in a local environment, set `ADMIN_USER_IDS` to the authenticated account ID(s), comma-separated, in `workers/api/.dev.vars`. Do not use an email address as the authorization identity. Provider keys for BYOK are added by each user under **Settings → Bring your own API key**. Owner-managed platform keys can be stored in **Admin console** and are used for signed-in users who have not connected their own key for that provider. Platform requests are billed to the owner's provider account with no EvolveAI token cap.
 
 ## 3. Running Locally
 Run the web application:

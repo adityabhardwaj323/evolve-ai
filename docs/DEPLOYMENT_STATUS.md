@@ -12,7 +12,7 @@ Last checked: 2026-12-03 (Asia/Calcutta)
 - CORS/CSRF use configured origins in deployed environments; development origins are permitted only under development/test. CSP varies by environment.
 - Worker secrets required: `ENCRYPTION_SECRET` and `SESSION_SECRET`. Values must be configured via Wrangler secrets and must never appear in source/docs/logs. The local-only development secret is ignored by Git.
 - Owner-only admin page access is configured with `ADMIN_USER_IDS`, a comma-separated list of authenticated account IDs. Do not use an email address as the authorization identity.
-- No platform provider key has been configured. Platform keys can be stored in the owner console, but shared-key chat routing is not implemented; no user requests will spend against the owner's provider accounts.
+- No platform provider key has been configured. The owner console can store keys and chat now uses enabled platform keys as a fallback when users have no key for the provider. There is no EvolveAI token cap; provider billing and provider-side limits apply. No live provider request was made.
 - No frontend hosting configuration or deployed origin was verified.
 
 ## Checks completed

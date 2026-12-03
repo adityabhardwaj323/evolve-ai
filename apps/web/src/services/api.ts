@@ -131,6 +131,10 @@ export const ProvidersApi = {
     const res = await apiRequest<ProviderCredentialPublic[]>('/providers/credentials');
     return res.data || [];
   },
+  async getPlatform(): Promise<Array<{ providerType: ProviderType; defaultModel: string }>> {
+    const res = await apiRequest<Array<{ provider_type: ProviderType; default_model: string }>>('/providers/platform');
+    return (res.data || []).map((row) => ({ providerType: row.provider_type, defaultModel: row.default_model }));
+  },
   async connectCredential(data: {
     providerType: ProviderType;
     label?: string;

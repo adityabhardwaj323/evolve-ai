@@ -12,7 +12,7 @@ Statuses reflect local verification on 2026-12-03. “Tested” refers to the na
 6. **Worker health and status — Implemented.** The web app checks the Worker and renders its current status instead of fixed claims.
 7. **Admin overview — Implemented; locally tested.** The allowlisted owner can see registered users, emails, request/token totals, and the count active in the last 15 minutes. Access is bound to authenticated user IDs, not unverified email strings. Set `ADMIN_USER_IDS` in Worker configuration before use in another environment.
 8. **Public landing and Settings — Implemented; locally inspected.** Signed-out visitors see a feature overview with account access. Authenticated users manage BYOK keys, memory preferences, and exports from Settings; the main navigation no longer dedicates a top-level item to key setup.
-9. **Platform key storage — Implemented; locally tested.** The owner can store encrypted provider keys in Admin. These keys are not yet routed for user chat requests, so platform-funded shared access is not complete.
+9. **Platform provider access — Implemented locally.** The owner can store encrypted provider keys in Admin. Authenticated chat requests use an enabled platform key when that user has no key for the selected provider; a user's own key takes priority. There is no EvolveAI token cap, and provider charges/limits apply to the owner's account. No live provider request was made because no platform key was configured.
 
 ## Priority 1: verification and reliability
 

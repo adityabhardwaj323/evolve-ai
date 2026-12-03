@@ -9,7 +9,7 @@
 - Added an owner-only admin overview with registered-user emails, request/token totals, and 15-minute activity count, gated by authenticated user ID.
 - Added local D1 migration 0005 for throttled last-seen tracking. The local owner allowlist remains in ignored Worker vars and is not committed.
 - Replaced the sign-in-only screen with a public feature landing page containing account access, provider overview, product capabilities, privacy explanation, and setup steps.
-- Added encrypted owner-managed platform-key storage (migration 0006); shared-key chat is not enabled pending usage limits.
+- Added encrypted owner-managed platform keys (migration 0006) and shared chat routing as a fallback when a user has no key for a provider. Users' own keys take priority; provider usage is billed to the owner when shared keys are used.
 - Moved user BYOK key management into Settings alongside memory privacy controls and export; removed the separate top-level key navigation item.
 - Bounded memory retrieval to approved, active, non-expired records with project scope; tightened environment-specific Origin/CORS behavior and error/log handling.
 - Added preferences and cross-tenant project-link regression tests; included memory-engine tests in the root `npm test` command.

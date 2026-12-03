@@ -28,7 +28,7 @@ The repository is an npm workspace with a React/Vite/TypeScript web app, Hono/Cl
 | Evolution | Implemented; UI exercised | Record-derived metrics are shown; product correctly avoids claiming model fine-tuning. |
 | Settings/privacy/export | Implemented; tested | Authenticated memory preferences API has tests; local settings and export workflow were exercised. |
 | Admin analytics | Implemented; locally tested | Owner-only API and page show registered users, emails, request/token totals, and users active in the last 15 minutes. Access is bound to configured authenticated user IDs, not unverified email strings. |
-| Platform provider keys | Encrypted admin storage implemented; shared chat use not enabled | Owner can save provider keys from the admin console; API returns masks only. User chat remains BYOK-only until shared-use quota/billing safeguards are agreed and implemented. No platform key was entered or used. |
+| Platform provider keys | Encrypted storage and shared chat fallback implemented | Owner can save provider keys from the admin console; API returns masks only. Shared keys serve requests only when the user has no BYOK key for that provider. No EvolveAI token cap is applied; usage is billed by provider to the owner's account. No platform key was entered or used. |
 | Data deletion | Implemented; partially verified | Existing lifecycle/deletion APIs and cleanup exist; comprehensive account-wide deletion evidence remains outstanding. |
 | Usage/cost | Implemented; partially verified | Usage records/dashboard exist; no provider charges were incurred during this work. |
 | Responsive/accessibility | Partially verified | Local desktop workflows were checked; representative narrow viewport and accessibility review remain. |
