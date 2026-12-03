@@ -26,9 +26,10 @@ Statuses reflect local verification on 2026-12-03. “Tested” refers to the na
 ## Priority 2: staging readiness
 
 16. Recheck Wrangler configuration, exact environment origins, binding names, migration history, and local Worker startup before staging.
-17. **Blocked on owner-controlled external setup.** Wrangler is not authenticated and staging/production D1 IDs are placeholders. The next external step would add a staging D1 resource, configure Worker secrets and deploy a staging Worker. This requires explicit approval under the project brief; it has not happened.
-18. After approval: create only a free-tier staging database; record its ID; set a newly generated staging-only secret without printing it; set the owner ID allowlist; apply migrations; deploy and verify health, authentication, tenant isolation, memory APIs, and frontend origin. Do not connect production or enable billing.
-19. Production release remains a separate gated activity requiring a staging review, rollback plan, exact production secrets/resources, and explicit approval.
+17. **Staging deployment — Deployed; partially verified.** Wrangler is authorized with scoped access. A free-tier D1 database, staging Worker, and Pages app are live; migrations 0001–0006 are applied, Worker health is healthy, and the Pages root returns HTTP 200. No provider key or production resource was added.
+18. **Owner setup pending.** Register at the staging URL, then configure the account ID in `ADMIN_USER_IDS` so the owner-only Admin console is available. Add platform provider keys in Admin only when ready to pay for shared provider usage.
+19. Finish route/auth/tenant-isolation checks and responsive review on staging. No live provider call has been made.
+20. Production release remains a separate gated activity requiring staging sign-off, production-only resources/secrets, and a rollback plan.
 
 ## Future product work
 

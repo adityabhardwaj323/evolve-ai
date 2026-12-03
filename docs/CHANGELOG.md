@@ -11,6 +11,7 @@
 - Replaced the sign-in-only screen with a public feature landing page containing account access, provider overview, product capabilities, privacy explanation, and setup steps.
 - Added encrypted owner-managed platform keys (migration 0006) and shared chat routing as a fallback when a user has no key for a provider. Users' own keys take priority; provider usage is billed to the owner when shared keys are used.
 - Moved user BYOK key management into Settings alongside memory privacy controls and export; removed the separate top-level key navigation item.
+- Deployed the staging Worker and Pages frontend to the owner's Cloudflare account, created the APAC staging D1 database, applied migrations 0001–0006, and stored a generated staging-only `ENCRYPTION_SECRET`.
 - Bounded memory retrieval to approved, active, non-expired records with project scope; tightened environment-specific Origin/CORS behavior and error/log handling.
 - Added preferences and cross-tenant project-link regression tests; included memory-engine tests in the root `npm test` command.
 - Updated setup, audit, security, roadmap, and deployment documentation to match current implementation and verification limits.
