@@ -241,7 +241,7 @@ export interface KnowledgeEntity {
   userId: string;
   projectId?: string | null;
   name: string;
-  entityType: 'Person' | 'Project' | 'Technology' | 'Goal' | 'Organization' | 'Skill' | 'Concept' | 'Decision';
+  entityType: 'user' | 'project' | 'technology' | 'skill' | 'goal' | 'decision' | 'memory' | 'concept';
   description?: string;
   createdAt: string;
 }
@@ -252,23 +252,28 @@ export interface KnowledgeRelation {
   sourceEntityId: string;
   targetEntityId: string;
   relationType:
-    | 'WORKS_ON'
-    | 'USES'
-    | 'PREFERS'
-    | 'LEARNED'
-    | 'DEPENDS_ON'
-    | 'RELATED_TO'
-    | 'DECIDED'
-    | 'PURSUES';
+    | 'USER_WORKS_ON_PROJECT'
+    | 'PROJECT_USES_TECHNOLOGY'
+    | 'USER_HAS_SKILL'
+    | 'USER_HAS_GOAL'
+    | 'MEMORY_BELONGS_TO_PROJECT'
+    | 'MEMORY_RELATES_TO_MEMORY'
+    | 'DECISION_AFFECTS_PROJECT'
+    | 'RELATESTO';
   createdAt: string;
 }
 
 export type FeedbackType =
+  | 'useful'
+  | 'irrelevant'
   | 'helpful'
   | 'not_helpful'
   | 'incorrect'
   | 'incomplete'
   | 'outdated'
+  | 'wrong_memory'
+  | 'missed_context'
+  | 'custom_correction'
   | 'poor_personalization'
   | 'missing_context';
 

@@ -66,6 +66,11 @@ class MockD1Database {
             const found = this.tables.conversations.find((c) => c.id === id && c.user_id === userId);
             return (found as T) || null;
           }
+          if (trimmed.includes('FROM projects WHERE id = ? AND user_id = ?')) {
+            const [id, userId] = args;
+            const found = this.tables.projects.find((p) => p.id === id && p.user_id === userId);
+            return (found as T) || null;
+          }
           if (trimmed.includes('FROM memories WHERE id = ? AND user_id = ?')) {
             const [id, userId] = args;
             const found = this.tables.memories.find((m) => m.id === id && m.user_id === userId);
@@ -135,6 +140,11 @@ class MockD1Database {
           if (trimmed.includes('INSERT INTO conversations')) {
             const [id, user_id, project_id, title, provider_type, model, is_temporary] = args;
             this.tables.conversations.push({ id, user_id, project_id, title, provider_type, model, is_temporary });
+            return { meta: { changes: 1 } };
+          }
+          if (trimmed.includes('INSERT INTO projects')) {
+            const [id, user_id, name, description, goals, tech_stack] = args;
+            this.tables.projects.push({ id, user_id, name, description, goals, tech_stack });
             return { meta: { changes: 1 } };
           }
           if (trimmed.includes('DELETE FROM conversations WHERE id = ? AND user_id = ?')) {
@@ -373,6 +383,16 @@ describe('Milestone 2.1 — Security Verification and Hardening', () => {
         .bind('sess-alice', aliceId, aliceTokenHash, futureDate).run();
       await mockDb.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)')
         .bind('sess-bob', bobId, bobTokenHash, futureDate).run();
+
+      await mockDb.prepare('INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?)')
+        .bind('project-bob', bobId, 'Bob private project', null, null, null).run();
+
+      const createCrossTenantProjectConv = await app.fetch(new Request('http://localhost/conversations', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${aliceToken}`, Origin: 'http://localhost:5173', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Unauthorized project link', providerType: 'gemini', model: 'gemini-1.5-flash', projectId: 'project-bob' }),
+      }), env);
+      expect(createCrossTenantProjectConv.status).toBe(404);
 
       // Bob creates a private conversation
       const bobConvId = 'conv-bob-secret-1';

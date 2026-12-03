@@ -11,11 +11,12 @@ npm install
 ```
 
 ## 2. Environment Setup
-Copy the sample environment file:
+For the frontend, copy the sample variable into the Vite app's env file:
 ```bash
-cp .env.example .env
+cp .env.example apps/web/.env.local
 ```
-Ensure you have set random 32-character strings for `ENCRYPTION_SECRET` and `SESSION_SECRET`.
+
+For local Worker secrets, create `workers/api/.dev.vars` (ignored by Git) and set `ENCRYPTION_SECRET` to 32 random bytes encoded as 64 hexadecimal characters. Generate one locally; never reuse a key from another environment. The app uses opaque random sessions and does not require `SESSION_SECRET`.
 
 ## 3. Running Locally
 Run the web application:
@@ -26,6 +27,10 @@ npm run dev:web
 Run the Cloudflare Workers API locally (requires local D1 SQLite emulation):
 ```bash
 npm run dev:api
+```
+Apply local D1 migrations with Wrangler before first use:
+```bash
+npx wrangler d1 migrations apply DB --local --config workers/api/wrangler.toml
 ```
 
 ## 4. Verification

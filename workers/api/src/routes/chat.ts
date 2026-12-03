@@ -57,10 +57,20 @@ async function resolveMemoryContext(
     }
   }
 
-  // Load active/approved memories
-  const rows = await db.prepare(
-    'SELECT * FROM memories WHERE user_id = ? AND status != "deleted"'
-  ).bind(userId).all();
+  // Bound the per-request scan and exclude disallowed lifecycle states in D1.
+  // Project chats see only global and same-project memories; global chats see only global memories.
+  let memoryQuery = `SELECT * FROM memories
+    WHERE user_id = ? AND status IN ('approved', 'active')
+      AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`;
+  const memoryParams: string[] = [userId];
+  if (projectId) {
+    memoryQuery += ' AND (project_id IS NULL OR project_id = ?)';
+    memoryParams.push(projectId);
+  } else {
+    memoryQuery += ' AND project_id IS NULL';
+  }
+  memoryQuery += ' ORDER BY is_pinned DESC, importance DESC, updated_at DESC LIMIT 200';
+  const rows = await db.prepare(memoryQuery).bind(...memoryParams).all();
 
   const allMemories: Memory[] = (rows.results || []).map((r: any) => ({
     id: r.id,
@@ -416,12 +426,21 @@ chatRouter.post('/stream', async (c) => {
     }
   })();
 
+  const origin = c.req.header('Origin');
+  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
+    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
+    : [];
+  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
+  const corsHeaders: Record<string, string> = origin && allowedOrigins.includes(origin)
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Vary': 'Origin' }
+    : {};
+
   return new Response(readable, {
     headers: {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       'Connection': 'keep-alive',
-      'Access-Control-Allow-Origin': c.req.header('Origin') || '*',
+      ...corsHeaders,
     },
   });
 });

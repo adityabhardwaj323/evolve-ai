@@ -39,7 +39,15 @@ import {
   ConversationsApi,
   ChatApi,
   UsageApi,
+  ProjectsApi,
+  PreferencesApi,
+  MemoryApi,
+  FeedbackApi,
+  GraphApi,
+  HealthApi,
 } from './services/api';
+import { Project } from '@evolve-ai/shared-types';
+import { FeedbackRecord, KnowledgeEntity, KnowledgeRelation } from '@evolve-ai/shared-types';
 
 export type ActiveTab =
   | 'dashboard'
@@ -58,6 +66,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [currentUser, setCurrentUser] = useState<{ id: string; email: string; name: string } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [workerOnline, setWorkerOnline] = useState<boolean | null>(null);
 
   // Authentication State
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -73,6 +82,14 @@ export default function App() {
 
   useEffect(() => {
     checkAuth();
+    let mounted = true;
+    const checkWorker = async () => {
+      const online = await HealthApi.isOnline();
+      if (mounted) setWorkerOnline(online);
+    };
+    void checkWorker();
+    const timer = window.setInterval(() => void checkWorker(), 30000);
+    return () => { mounted = false; window.clearInterval(timer); };
   }, []);
 
   const checkAuth = async () => {
@@ -80,9 +97,11 @@ export default function App() {
     const res = await AuthApi.getMe();
     if (res.success && res.data?.user) {
       setCurrentUser(res.data.user);
+      setAuthError(null);
       loadGlobalData();
     } else {
       setCurrentUser(null);
+      if (res.error?.code === 'NETWORK_ERROR') setAuthError('Cannot reach the EvolveAI API. Check that the Worker is running and try again.');
     }
     setAuthLoading(false);
   };
@@ -251,7 +270,7 @@ export default function App() {
 
           <div className="pt-2 border-t border-slate-800/80 text-center">
             <span className="text-[11px] text-slate-500">
-              Zero-Spending Tier • AES-256-GCM Encrypted BYOK
+              BYOK • Provider usage may incur charges
             </span>
           </div>
         </div>
@@ -330,9 +349,9 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              API Worker Online
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${workerOnline === true ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : workerOnline === false ? 'bg-rose-500/10 text-rose-300 border-rose-500/20' : 'bg-slate-800 text-slate-400 border-slate-700'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${workerOnline === true ? 'bg-emerald-400 animate-pulse' : workerOnline === false ? 'bg-rose-400' : 'bg-slate-500'}`} />
+              {workerOnline === true ? 'API Worker Online' : workerOnline === false ? 'API Worker Offline' : 'Checking API…'}
             </span>
           </div>
         </header>
@@ -367,12 +386,22 @@ export default function App() {
           )}
           {activeTab === 'usage' && <UsageView />}
           {activeTab === 'memory' && <MemoryCenterView />}
+          {activeTab === 'projects' && <ProjectsView />}
+          {activeTab === 'settings' && <SettingsView />}
+          {activeTab === 'graph' && <KnowledgeGraphView />}
+          {activeTab === 'feedback' && <FeedbackView />}
+          {activeTab === 'evolution' && <EvolutionView />}
           {activeTab !== 'dashboard' &&
             activeTab !== 'workspace' &&
             activeTab !== 'compare' &&
             activeTab !== 'providers' &&
             activeTab !== 'usage' &&
-            activeTab !== 'memory' && (
+            activeTab !== 'memory' &&
+            activeTab !== 'projects' &&
+            activeTab !== 'settings' &&
+            activeTab !== 'graph' &&
+            activeTab !== 'feedback' &&
+            activeTab !== 'evolution' ? (
               <div className="max-w-4xl mx-auto py-12 text-center space-y-4">
                 <div className="h-12 w-12 rounded-2xl bg-lavender-500/10 border border-lavender-500/20 text-lavender-400 mx-auto flex items-center justify-center">
                   <Layers className="h-6 w-6" />
@@ -382,11 +411,305 @@ export default function App() {
                   Module framework initialized. Complete Milestone 3 unified BYOK, streaming workspace, and model comparison active.
                 </p>
               </div>
-            )}
+            ) : null}
         </div>
       </main>
     </div>
   );
+}
+
+function ProjectsView() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: '', description: '', goals: '', techStack: '' });
+
+  const loadProjects = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setProjects(await ProjectsApi.list());
+    } catch (err: any) {
+      setError(err.message || 'Could not load projects.');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { void loadProjects(); }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setForm({ name: '', description: '', goals: '', techStack: '' });
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form.name.trim() || saving) return;
+    setSaving(true);
+    setError('');
+    const result = editingId
+      ? await ProjectsApi.update(editingId, form)
+      : await ProjectsApi.create(form);
+    setSaving(false);
+    if (!result.success) {
+      setError(result.error?.message || 'Could not save this project.');
+      return;
+    }
+    resetForm();
+    await loadProjects();
+  };
+
+  const handleDelete = async (project: Project) => {
+    if (!window.confirm(`Delete “${project.name}”? Its project association will be removed from conversations and memories.`)) return;
+    const result = await ProjectsApi.delete(project.id);
+    if (!result.success) {
+      setError(result.error?.message || 'Could not delete this project.');
+      return;
+    }
+    if (editingId === project.id) resetForm();
+    await loadProjects();
+  };
+
+  const beginEdit = (project: Project) => {
+    setEditingId(project.id);
+    setForm({ name: project.name, description: project.description || '', goals: project.goals || '', techStack: project.techStack || '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const inputClass = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-lavender-500';
+  return (
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-slate-100">Project workspaces</h2>
+        <p className="mt-1 text-sm text-slate-400">Keep goals and technical context together. Project details can inform conversations started in that project.</p>
+      </div>
+      <form onSubmit={handleSubmit} className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-3">
+        <h3 className="font-semibold text-slate-200">{editingId ? 'Edit project' : 'Create a project'}</h3>
+        <input className={inputClass} required maxLength={100} placeholder="Project name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <textarea className={inputClass} rows={2} maxLength={2000} placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <textarea className={inputClass} rows={2} maxLength={2000} placeholder="Goals" value={form.goals} onChange={(e) => setForm({ ...form, goals: e.target.value })} />
+          <textarea className={inputClass} rows={2} maxLength={1000} placeholder="Technologies or tools" value={form.techStack} onChange={(e) => setForm({ ...form, techStack: e.target.value })} />
+        </div>
+        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+        <div className="flex gap-2">
+          <button disabled={saving} className="px-4 py-2 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create project'}</button>
+          {editingId && <button type="button" onClick={resetForm} className="px-4 py-2 rounded-lg bg-slate-800 text-sm text-slate-200">Cancel</button>}
+        </div>
+      </form>
+      {loading ? <p className="text-sm text-slate-400">Loading projects…</p> : projects.length === 0 ? (
+        <div className="p-8 rounded-2xl border border-dashed border-slate-700 text-center text-sm text-slate-400">No projects yet. Create one to organize goals and context.</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {projects.map((project) => <article key={project.id} className="p-5 rounded-xl border border-slate-800 bg-slate-900/50 space-y-3">
+            <div><h3 className="font-semibold text-slate-100">{project.name}</h3><p className="mt-1 text-sm text-slate-400 whitespace-pre-wrap">{project.description || 'No description yet.'}</p></div>
+            {project.goals && <p className="text-sm text-slate-300"><span className="text-slate-500">Goals: </span>{project.goals}</p>}
+            {project.techStack && <p className="text-sm text-slate-300"><span className="text-slate-500">Tools: </span>{project.techStack}</p>}
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => beginEdit(project)} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Edit</button>
+              <button onClick={() => void handleDelete(project)} className="px-3 py-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900/50 text-xs text-rose-300">Delete</button>
+            </div>
+          </article>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsView() {
+  const [settings, setSettings] = useState({ autoMemoryExtract: true, memoryInjectionEnabled: true });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    PreferencesApi.get().then(setSettings).catch((err: Error) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+
+  const savePreferences = async () => {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const res = await PreferencesApi.update(settings);
+    setSaving(false);
+    if (!res.success) {
+      setError(res.error?.message || 'Could not save privacy settings.');
+      return;
+    }
+    setNotice('Privacy settings saved.');
+  };
+
+  const downloadExport = async () => {
+    setExporting(true);
+    setError('');
+    setNotice('');
+    try {
+      const data = await MemoryApi.export();
+      if (!data) throw new Error('Could not create your memory export.');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `evolveai-memory-export-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice('Memory export downloaded. It includes memories and retrieval logs, not conversation transcripts.');
+    } catch (err: any) {
+      setError(err.message || 'Could not download your memory export.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const toggleClass = 'h-4 w-4 accent-lavender-500';
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-slate-100">Privacy and data</h2>
+        <p className="mt-1 text-sm text-slate-400">Control how your saved memories are used and export the memory data EvolveAI holds.</p>
+      </div>
+      <section className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-5">
+        <h3 className="font-semibold text-slate-200">Memory controls</h3>
+        {loading ? <p className="text-sm text-slate-400">Loading preferences…</p> : <>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input className={toggleClass} type="checkbox" checked={settings.memoryInjectionEnabled} onChange={(e) => setSettings({ ...settings, memoryInjectionEnabled: e.target.checked })} />
+            <span><span className="block text-sm font-medium text-slate-200">Use approved memories in chat context</span><span className="block mt-1 text-xs text-slate-400">When enabled, relevant approved memories may be sent to the provider you choose for a chat request.</span></span>
+          </label>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input className={toggleClass} type="checkbox" checked={settings.autoMemoryExtract} onChange={(e) => setSettings({ ...settings, autoMemoryExtract: e.target.checked })} />
+            <span><span className="block text-sm font-medium text-slate-200">Allow memory extraction</span><span className="block mt-1 text-xs text-slate-400">Extraction is user-triggered. When enabled, you can ask EvolveAI to create memory candidates from a conversation; a provider call may use your connected key.</span></span>
+          </label>
+          <button onClick={() => void savePreferences()} disabled={saving} className="px-4 py-2 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Save preferences'}</button>
+        </>}
+      </section>
+      <section className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-3">
+        <h3 className="font-semibold text-slate-200">Export your memory data</h3>
+        <p className="text-sm text-slate-400">Downloads a JSON file with your memories, memory retrieval logs, and memory graph entries. This does not export conversations or provider credentials.</p>
+        <button onClick={() => void downloadExport()} disabled={exporting} className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200 disabled:opacity-50">{exporting ? 'Preparing export…' : 'Download memory export'}</button>
+      </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
+    </div>
+  );
+}
+
+function KnowledgeGraphView() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState('');
+  const [entities, setEntities] = useState<KnowledgeEntity[]>([]);
+  const [relations, setRelations] = useState<KnowledgeRelation[]>([]);
+  const [name, setName] = useState('');
+  const [entityType, setEntityType] = useState('concept');
+  const [description, setDescription] = useState('');
+  const [sourceId, setSourceId] = useState('');
+  const [targetId, setTargetId] = useState('');
+  const [relationType, setRelationType] = useState('RELATESTO');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadGraph = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const graph = await GraphApi.getGraph(projectId || undefined);
+      setEntities(graph.entities);
+      setRelations(graph.relations);
+    } catch (err: any) {
+      setError(err.message || 'Could not load the knowledge graph.');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { ProjectsApi.list().then(setProjects).catch(() => setProjects([])); }, []);
+  useEffect(() => { void loadGraph(); }, [projectId]);
+
+  const addEntity = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const result = await GraphApi.createEntity({ name, entityType, description: description || undefined, projectId: projectId || undefined });
+    if (!result.success) { setError(result.error?.message || 'Could not add this graph item.'); return; }
+    setName(''); setDescription(''); await loadGraph();
+  };
+
+  const addRelation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const result = await GraphApi.createRelation({ sourceEntityId: sourceId, targetEntityId: targetId, relationType });
+    if (!result.success) { setError(result.error?.message || 'Could not add this relationship.'); return; }
+    await loadGraph();
+  };
+
+  const deleteEntity = async (entity: KnowledgeEntity) => {
+    if (!window.confirm(`Remove “${entity.name}” and its relationships from your graph?`)) return;
+    const result = await GraphApi.deleteEntity(entity.id);
+    if (!result.success) { setError(result.error?.message || 'Could not remove this graph item.'); return; }
+    await loadGraph();
+  };
+
+  const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200';
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-xl font-bold text-slate-100">Knowledge graph</h2><p className="mt-1 text-sm text-slate-400">Create and connect concepts, skills, goals, projects, and decisions you want to organize.</p></div>
+        <label className="text-xs text-slate-400">Project scope<select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${field} mt-1`}><option value="">All your knowledge</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <form onSubmit={addEntity} className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-3">
+          <h3 className="font-semibold text-slate-200">Add a knowledge item</h3>
+          <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={field} placeholder="Name" />
+          <div className="grid grid-cols-2 gap-2"><select value={entityType} onChange={(e) => setEntityType(e.target.value)} className={field}>{['concept', 'technology', 'skill', 'goal', 'decision', 'project'].map((t) => <option key={t} value={t}>{t}</option>)}</select><input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} className={field} placeholder="Short description" /></div>
+          <button className="px-3 py-2 rounded-lg bg-lavender-600 text-sm font-semibold">Add item</button>
+        </form>
+        <form onSubmit={addRelation} className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-3">
+          <h3 className="font-semibold text-slate-200">Connect two items</h3>
+          <select required value={sourceId} onChange={(e) => setSourceId(e.target.value)} className={field}><option value="">From…</option>{entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+          <div className="grid grid-cols-2 gap-2"><select required value={relationType} onChange={(e) => setRelationType(e.target.value)} className={field}>{['RELATESTO', 'USER_WORKS_ON_PROJECT', 'PROJECT_USES_TECHNOLOGY', 'USER_HAS_SKILL', 'USER_HAS_GOAL', 'DECISION_AFFECTS_PROJECT'].map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ').toLowerCase()}</option>)}</select><select required value={targetId} onChange={(e) => setTargetId(e.target.value)} className={field}><option value="">To…</option>{entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+          <button disabled={entities.length < 2} className="px-3 py-2 rounded-lg bg-slate-800 text-sm font-semibold disabled:opacity-50">Connect items</button>
+        </form>
+      </div>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {loading ? <p className="text-sm text-slate-400">Loading graph…</p> : <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="p-5 rounded-xl border border-slate-800 bg-slate-900/40"><h3 className="mb-3 font-semibold text-slate-200">Items ({entities.length})</h3>{entities.length ? <ul className="space-y-2">{entities.map((e) => <li key={e.id} className="flex items-start justify-between gap-3 border-b border-slate-800 pb-2"><span><b className="text-sm text-slate-200">{e.name}</b><span className="ml-2 text-[10px] uppercase text-lavender-300">{e.entityType}</span>{e.description && <span className="block text-xs text-slate-400">{e.description}</span>}</span><button onClick={() => void deleteEntity(e)} className="text-xs text-rose-300">Remove</button></li>)}</ul> : <p className="text-sm text-slate-500">No knowledge items in this scope yet.</p>}</section>
+        <section className="p-5 rounded-xl border border-slate-800 bg-slate-900/40"><h3 className="mb-3 font-semibold text-slate-200">Relationships ({relations.length})</h3>{relations.length ? <ul className="space-y-2">{relations.map((r) => <li key={r.id} className="text-sm text-slate-300">{entities.find((e) => e.id === r.sourceEntityId)?.name || 'Item'} <span className="text-lavender-300">{r.relationType.toLowerCase().replace(/_/g, ' ')}</span> {entities.find((e) => e.id === r.targetEntityId)?.name || 'Item'}</li>)}</ul> : <p className="text-sm text-slate-500">No relationships in this scope yet.</p>}</section>
+      </div>}
+    </div>
+  );
+}
+
+function FeedbackView() {
+  const [items, setItems] = useState<FeedbackRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    FeedbackApi.list().then(setItems).catch((err: Error) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+  return <div className="max-w-5xl mx-auto space-y-5"><div><h2 className="text-xl font-bold text-slate-100">Feedback history</h2><p className="mt-1 text-sm text-slate-400">Your response ratings and corrections are stored with the related conversation. Corrections create reviewable memory candidates.</p></div>
+    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+    {loading ? <p className="text-sm text-slate-400">Loading feedback…</p> : items.length === 0 ? <p className="rounded-xl border border-dashed border-slate-700 p-8 text-center text-sm text-slate-400">No feedback yet. Rate an assistant response in the AI Workspace to start a record.</p> : <div className="space-y-3">{items.map((item) => <article key={item.id} className="p-4 rounded-xl border border-slate-800 bg-slate-900/50"><div className="flex justify-between gap-3"><div className="text-sm font-medium text-slate-200">{item.feedbackType.replace(/_/g, ' ')} · rating {item.rating}/5</div><time className="text-xs text-slate-500">{new Date(item.createdAt).toLocaleString()}</time></div>{item.correctionText && <p className="mt-2 text-sm text-slate-300">Correction: {item.correctionText}</p>}<p className="mt-2 text-xs text-slate-500">Status: {item.status.replace(/_/g, ' ')}{item.model ? ` · ${item.model}` : ''}</p></article>)}</div>}
+  </div>;
+}
+
+function EvolutionView() {
+  const [stats, setStats] = useState<any>(null);
+  const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    Promise.all([MemoryApi.getStats(), FeedbackApi.list()]).then(([memoryStats, records]) => {
+      setStats(memoryStats); setFeedback(records);
+    }).catch((err: Error) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+  const positive = feedback.filter((item) => item.feedbackType === 'useful').length;
+  const negative = feedback.filter((item) => item.feedbackType !== 'useful').length;
+  return <div className="max-w-5xl mx-auto space-y-6"><div><h2 className="text-xl font-bold text-slate-100">Personalization activity</h2><p className="mt-1 text-sm text-slate-400">These counts come from your saved records. EvolveAI adapts retrieved context; it does not fine-tune the underlying models.</p></div>
+    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+    {loading ? <p className="text-sm text-slate-400">Loading activity…</p> : <>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Saved memories', stats?.total ?? 0], ['Approved or active', stats?.active ?? 0], ['Needs review', stats?.candidates ?? 0], ['Memory retrievals', stats?.totalRetrievals ?? 0], ['Corrections', stats?.totalCorrections ?? 0], ['Useful ratings', positive], ['Other ratings', negative]].map(([label, value]) => <div key={label} className="p-4 rounded-xl border border-slate-800 bg-slate-900/50"><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-2xl font-bold text-slate-100">{value}</p></div>)}</div>
+      <p className="text-xs text-slate-500">Ratings are recorded for review. They do not automatically modify or approve memories. You can manage candidates in Memory Center.</p>
+    </>}
+  </div>;
 }
 
 // -------------------------------------------------------------
@@ -399,13 +722,19 @@ function DashboardView({
   credentials: ProviderCredentialPublic[];
   onNavigate: (tab: ActiveTab) => void;
 }) {
+  const [memoryStats, setMemoryStats] = useState<any>(null);
+  const [projectCount, setProjectCount] = useState<number | null>(null);
+  useEffect(() => {
+    MemoryApi.getStats().then(setMemoryStats).catch(() => setMemoryStats(null));
+    ProjectsApi.list().then((projects) => setProjectCount(projects.length)).catch(() => setProjectCount(null));
+  }, []);
   return (
     <div className="max-w-6xl mx-auto space-y-8">
       <div className="relative overflow-hidden rounded-2xl border border-lavender-500/20 bg-gradient-to-b from-slate-900 to-slate-950 p-8">
         <div className="relative z-10 space-y-3 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-lavender-500/10 text-lavender-300 border border-lavender-500/30">
             <Sparkles className="h-3.5 w-3.5" />
-            V1.0 Milestone 3 Complete
+            Your private intelligence workspace
           </div>
           <h2 className="text-3xl font-extrabold tracking-tight text-white">
             Bring your own model. Build your own intelligence.
@@ -454,8 +783,8 @@ function DashboardView({
             <span className="text-xs font-medium uppercase tracking-wider">Saved Memories</span>
             <Brain className="h-4 w-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-white">0 Approved</div>
-          <p className="text-[12px] text-slate-500">12 Structured Categories</p>
+            <div className="text-2xl font-bold text-white">{memoryStats ? `${memoryStats.active} Active` : '—'}</div>
+            <p className="text-[12px] text-slate-500">{memoryStats ? `${memoryStats.candidates} awaiting review` : 'Memory stats unavailable'}</p>
         </div>
 
         <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2">
@@ -463,7 +792,7 @@ function DashboardView({
             <span className="text-xs font-medium uppercase tracking-wider">Projects</span>
             <FolderKanban className="h-4 w-4 text-blue-400" />
           </div>
-          <div className="text-2xl font-bold text-white">0 Workspaces</div>
+          <div className="text-2xl font-bold text-white">{projectCount === null ? '—' : `${projectCount} Workspaces`}</div>
           <p className="text-[12px] text-slate-500">Strict Context Isolation</p>
         </div>
 
@@ -473,7 +802,7 @@ function DashboardView({
             <Database className="h-4 w-4 text-amber-400" />
           </div>
           <div className="text-2xl font-bold text-white">D1 Free</div>
-          <p className="text-[12px] text-slate-500">5GB SQLite Tenant Bound</p>
+            <p className="text-[12px] text-slate-500">User-scoped records</p>
         </div>
       </div>
     </div>
@@ -503,11 +832,18 @@ function WorkspaceView({
   const [selectedProvider, setSelectedProvider] = useState<ProviderType>('gemini');
   const [selectedModel, setSelectedModel] = useState<string>('gemini-1.5-flash');
   const [availableModels, setAvailableModels] = useState<ModelDescriptor[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [feedbackSent, setFeedbackSent] = useState<Set<string>>(new Set());
+  const [feedbackError, setFeedbackError] = useState('');
+  const [correctionMessageId, setCorrectionMessageId] = useState<string | null>(null);
+  const [correctionText, setCorrectionText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadConversations();
+    ProjectsApi.list().then(setProjects).catch(() => setProjects([]));
   }, []);
 
   useEffect(() => {
@@ -538,6 +874,7 @@ function WorkspaceView({
       setMessages(data.messages);
       setSelectedProvider(data.conversation.providerType);
       setSelectedModel(data.conversation.model);
+      setSelectedProjectId(data.conversation.projectId || '');
     }
   };
 
@@ -555,6 +892,7 @@ function WorkspaceView({
       title: 'New Conversation',
       providerType: selectedProvider,
       model: selectedModel,
+      projectId: selectedProjectId || null,
     });
     if (newConv) {
       setConversations([newConv, ...conversations]);
@@ -590,6 +928,7 @@ function WorkspaceView({
         title: inputPrompt.slice(0, 30) || 'New Conversation',
         providerType: selectedProvider,
         model: selectedModel,
+        projectId: selectedProjectId || null,
       });
       if (newConv) {
         setConversations([newConv, ...conversations]);
@@ -671,6 +1010,32 @@ function WorkspaceView({
       },
       controller.signal
     );
+    if (convId) await loadMessages(convId);
+  };
+
+  const submitMessageFeedback = async (message: Message, helpful: boolean, correction?: string) => {
+    if (!helpful && !correction) {
+      setCorrectionMessageId(message.id);
+      setCorrectionText('');
+      return;
+    }
+    setFeedbackError('');
+    const result = await FeedbackApi.submit({
+      messageId: message.id,
+      conversationId: message.conversationId,
+      providerType: message.providerType || selectedProvider,
+      model: message.model || selectedModel,
+      rating: helpful ? 5 : 1,
+      feedbackType: helpful ? 'useful' : 'custom_correction',
+      correctionText: correction,
+    });
+    if (!result.success) {
+      setFeedbackError(result.error?.message || 'Could not save feedback.');
+      return;
+    }
+      setFeedbackSent((current) => new Set(current).add(message.id));
+    setCorrectionMessageId(null);
+    setCorrectionText('');
   };
 
   const handleStopStream = () => {
@@ -735,6 +1100,13 @@ function WorkspaceView({
         {/* Model Bar */}
         <div className="h-14 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 bg-slate-950/40">
           <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-[11px] text-slate-400">
+              <span>Project for new chats</span>
+              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+                <option value="">Personal context</option>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+            </label>
             {/* Provider Select */}
             <select
               value={selectedProvider}
@@ -790,18 +1162,35 @@ function WorkspaceView({
                   <Brain className="h-4 w-4" />
                 </div>
               )}
-
-              <div
-                className={`p-4 rounded-xl text-sm leading-relaxed whitespace-pre-wrap ${
-                  msg.role === 'user'
-                    ? 'bg-lavender-600 text-white rounded-br-none shadow-sm'
-                    : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-bl-none shadow-sm'
-                }`}
-              >
-                {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
+              <div className="max-w-[calc(100%-2.75rem)] space-y-2">
+                <div
+                  className={`p-4 rounded-xl text-sm leading-relaxed whitespace-pre-wrap ${
+                    msg.role === 'user'
+                      ? 'bg-lavender-600 text-white rounded-br-none shadow-sm'
+                      : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-bl-none shadow-sm'
+                  }`}
+                >
+                  {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
+                </div>
+                {msg.role === 'assistant' && msg.content && !isStreaming && (
+                  <div className="flex items-center gap-2 pl-1 text-[11px] text-slate-500">
+                    {feedbackSent.has(msg.id) ? <span className="text-emerald-400">Feedback saved</span> : <>
+                      <span>Was this response useful?</span>
+                      <button onClick={() => void submitMessageFeedback(msg, true)} className="hover:text-emerald-300">Yes</button>
+                      <button onClick={() => void submitMessageFeedback(msg, false)} className="hover:text-rose-300">No, suggest a correction</button>
+                    </>}
+                  </div>
+                )}
+                {msg.role === 'assistant' && correctionMessageId === msg.id && !feedbackSent.has(msg.id) && (
+                  <form onSubmit={(event) => { event.preventDefault(); void submitMessageFeedback(msg, false, correctionText.trim()); }} className="space-y-2">
+                    <textarea required maxLength={2000} value={correctionText} onChange={(event) => setCorrectionText(event.target.value)} placeholder="What should EvolveAI remember instead?" className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200" />
+                    <div className="flex gap-2"><button disabled={!correctionText.trim()} className="px-3 py-1.5 rounded-lg bg-lavender-700 text-xs text-white disabled:opacity-50">Save correction as a memory candidate</button><button type="button" onClick={() => setCorrectionMessageId(null)} className="text-xs text-slate-400">Cancel</button></div>
+                  </form>
+                )}
               </div>
             </div>
           ))}
+          {feedbackError && <p role="alert" className="text-xs text-rose-300">{feedbackError}</p>}
           <div ref={chatEndRef} />
         </div>
 

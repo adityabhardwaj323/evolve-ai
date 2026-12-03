@@ -31,7 +31,7 @@ projectsRouter.post('/', async (c) => {
   const user = c.get('user');
   const body = await c.req.json().catch(() => null);
 
-  if (!body || !body.name) {
+  if (!body || typeof body.name !== 'string' || body.name.trim().length === 0 || body.name.trim().length > 100) {
     return c.json(
       { success: false, error: { code: 'INVALID_INPUT', message: 'Project name is required.' } },
       400
@@ -39,6 +39,11 @@ projectsRouter.post('/', async (c) => {
   }
 
   const { name, description, goals, techStack } = body;
+  if ((description !== undefined && (typeof description !== 'string' || description.length > 2000)) ||
+      (goals !== undefined && (typeof goals !== 'string' || goals.length > 2000)) ||
+      (techStack !== undefined && (typeof techStack !== 'string' || techStack.length > 1000))) {
+    return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'Project details exceed the allowed size or have an invalid type.' } }, 400);
+  }
   const id = crypto.randomUUID();
 
   await c.env.DB
@@ -72,6 +77,12 @@ projectsRouter.patch('/:id', async (c) => {
   }
 
   const { name, description, goals, techStack } = body;
+  if ((name !== undefined && (typeof name !== 'string' || name.trim().length === 0 || name.trim().length > 100)) ||
+      (description !== undefined && (typeof description !== 'string' || description.length > 2000)) ||
+      (goals !== undefined && (typeof goals !== 'string' || goals.length > 2000)) ||
+      (techStack !== undefined && (typeof techStack !== 'string' || techStack.length > 1000))) {
+    return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'Project fields are invalid or exceed the allowed size.' } }, 400);
+  }
 
   const res = await c.env.DB
     .prepare(
@@ -83,7 +94,7 @@ projectsRouter.patch('/:id', async (c) => {
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND user_id = ?`
     )
-    .bind(name || null, description || null, goals || null, techStack || null, projId, user.id)
+    .bind(name !== undefined ? name.trim() : null, description !== undefined ? description : null, goals !== undefined ? goals : null, techStack !== undefined ? techStack : null, projId, user.id)
     .run();
 
   if ((res.meta.changes ?? 0) === 0) {

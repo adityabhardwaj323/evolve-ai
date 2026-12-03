@@ -26,13 +26,10 @@ export const verifyCsrfAndOrigin = createMiddleware<{ Bindings: Env }>(async (c,
     return next();
   }
 
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-  ];
-  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) {
-    allowedOrigins.push(c.env.CLIENT_ORIGIN);
-  }
+  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
+    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
+    : [];
+  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
 
   const origin = c.req.header('Origin');
   const referer = c.req.header('Referer');

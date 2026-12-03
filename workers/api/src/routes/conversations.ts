@@ -76,6 +76,14 @@ conversationsRouter.post('/', async (c) => {
   }
 
   const { title, providerType, model, projectId, isTemporary } = body;
+  if (projectId) {
+    const ownedProject = await c.env.DB.prepare(
+      'SELECT id FROM projects WHERE id = ? AND user_id = ?'
+    ).bind(projectId, user.id).first();
+    if (!ownedProject) {
+      return c.json({ success: false, error: { code: 'PROJECT_UNAUTHORIZED', message: 'Project not found or unauthorized.' } }, 404);
+    }
+  }
   const id = crypto.randomUUID();
 
   await c.env.DB
