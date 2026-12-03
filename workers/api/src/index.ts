@@ -12,12 +12,14 @@ import { usageRouter } from './routes/usage.js';
 import { graphRouter } from './routes/graph.js';
 import { feedbackRouter } from './routes/feedback.js';
 import { preferencesRouter } from './routes/preferences.js';
+import { adminRouter } from './routes/admin.js';
 
 export interface Env {
   DB: D1Database;
   ENCRYPTION_SECRET: string;
   ENVIRONMENT: string;
   CLIENT_ORIGIN?: string;
+  ADMIN_USER_IDS?: string;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -112,6 +114,7 @@ app.route('/usage', usageRouter);
 app.route('/knowledge-graph', graphRouter);
 app.route('/feedback', feedbackRouter);
 app.route('/preferences', preferencesRouter);
+app.route('/admin', adminRouter);
 
 // Error handling
 app.onError((err, c) => {

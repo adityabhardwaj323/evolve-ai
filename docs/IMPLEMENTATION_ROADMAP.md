@@ -10,22 +10,25 @@ Statuses reflect local verification on 2026-12-03. “Tested” refers to the na
 4. **Feedback and correction — Implemented; screen locally exercised.** Feedback is tied to persisted assistant messages and corrections create candidate memories. A live provider-generated feedback journey was not run because no provider key was configured.
 5. **Evolution metrics — Implemented; screen locally exercised.** Metrics are derived from stored records and describe memory/retrieval evolution without claiming model fine-tuning.
 6. **Worker health and status — Implemented.** The web app checks the Worker and renders its current status instead of fixed claims.
+7. **Admin overview — Implemented; locally tested.** The allowlisted owner can see registered users, emails, request/token totals, and the count active in the last 15 minutes. Access is bound to authenticated user IDs, not unverified email strings. Set `ADMIN_USER_IDS` in Worker configuration before use in another environment.
+8. **Public landing and Settings — Implemented; locally inspected.** Signed-out visitors see a feature overview with account access. Authenticated users manage BYOK keys, memory preferences, and exports from Settings; the main navigation no longer dedicates a top-level item to key setup.
+9. **Platform key storage — Implemented; locally tested.** The owner can store encrypted provider keys in Admin. These keys are not yet routed for user chat requests, so platform-funded shared access is not complete.
 
 ## Priority 1: verification and reliability
 
-7. **Local automated validation — Tested.** `npm test`, `npm run typecheck`, `npm run build`, and `git diff --check` pass on the current working tree. The suite includes provider, memory-engine, API, preferences, security, and project ownership tests.
-8. **D1 migrations — Tested locally.** Migrations 0001–0004 were applied to Wrangler's local D1. No remote database was touched.
-9. **Security/reliability changes — Implemented and locally tested.** Project ownership validation, bounded approved-memory retrieval, environment-aware Origin/CORS handling, generic error responses, and preference API are covered by code and existing/new regression tests.
-10. Add focused route-level tests for graph, memory lifecycle, feedback, export/deletion, authentication/session revocation, and CORS behavior where coverage is still indirect.
-11. Add repeatable browser journey tests for register → provider setup → chat → approve memory → project context → export. Provider portions must use explicit user-initiated calls and an authorized key; no automated test should incur provider costs.
-12. Finish responsive/accessibility review and verify recovery/error states at representative viewport sizes.
+10. **Local automated validation — Tested.** `npm test`, `npm run typecheck`, `npm run build`, and `git diff --check` pass on the current working tree. The suite includes provider, memory-engine, API, preferences, admin authorization, security, and project ownership tests.
+11. **D1 migrations — Tested locally.** Migrations 0001–0006 were applied to Wrangler's local D1. No remote database was touched.
+12. **Security/reliability changes — Implemented and locally tested.** Project ownership validation, bounded approved-memory retrieval, environment-aware Origin/CORS handling, generic error responses, preferences, and owner-only admin data are covered by code and regression tests.
+13. Add focused route-level tests for graph, memory lifecycle, feedback, export/deletion, session revocation, and CORS behavior where coverage is still indirect.
+14. Add repeatable browser journey tests for register → provider setup → chat → approve memory → project context → export. Provider portions must use explicit user-initiated calls and an authorized key; no automated test should incur provider costs.
+15. Finish responsive/accessibility review and verify recovery/error states at representative viewport sizes.
 
 ## Priority 2: staging readiness
 
-13. Recheck Wrangler configuration, exact environment origins, binding names, migration history, and local Worker startup before staging.
-14. **Blocked on owner-controlled external setup.** Wrangler is not authenticated and staging/production D1 IDs are placeholders. The next external step would add a staging D1 resource, configure Worker secrets and deploy a staging Worker. This requires explicit approval under the project brief; it has not happened.
-15. After approval: create only a free-tier staging database; record its ID; set a newly generated staging-only secret without printing it; apply migrations; deploy and verify health, authentication, tenant isolation, memory APIs, and frontend origin. Do not connect production or enable billing.
-16. Production release remains a separate gated activity requiring a staging review, rollback plan, exact production secrets/resources, and explicit approval.
+16. Recheck Wrangler configuration, exact environment origins, binding names, migration history, and local Worker startup before staging.
+17. **Blocked on owner-controlled external setup.** Wrangler is not authenticated and staging/production D1 IDs are placeholders. The next external step would add a staging D1 resource, configure Worker secrets and deploy a staging Worker. This requires explicit approval under the project brief; it has not happened.
+18. After approval: create only a free-tier staging database; record its ID; set a newly generated staging-only secret without printing it; set the owner ID allowlist; apply migrations; deploy and verify health, authentication, tenant isolation, memory APIs, and frontend origin. Do not connect production or enable billing.
+19. Production release remains a separate gated activity requiring a staging review, rollback plan, exact production secrets/resources, and explicit approval.
 
 ## Future product work
 

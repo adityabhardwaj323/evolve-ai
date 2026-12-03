@@ -28,6 +28,31 @@ export const HealthApi = {
   },
 };
 
+export const AdminApi = {
+  async getAccess(): Promise<boolean> {
+    const res = await apiRequest<{ isAdmin: boolean }>('/admin/access');
+    return res.success && Boolean(res.data?.isAdmin);
+  },
+  async getOverview(limit = 100) {
+    return apiRequest<{
+      totalUsers: number;
+      activeUsersLast15Minutes: number;
+      activeWindowMinutes: number;
+      users: Array<{ id: string; email: string; name: string; created_at: string; last_seen_at: string | null; request_count: number; total_tokens: number }>;
+      hasMore: boolean;
+    }>(`/admin/overview?limit=${limit}`);
+  },
+  async getPlatformProviders() {
+    return apiRequest<Array<{ id: string; provider_type: ProviderType; label: string; masked_key: string; default_model: string; is_active: number }>>('/admin/providers');
+  },
+  async savePlatformProvider(data: { providerType: ProviderType; label?: string; apiKey: string; defaultModel: string }) {
+    return apiRequest('/admin/providers', { method: 'POST', body: JSON.stringify(data) });
+  },
+  async deletePlatformProvider(providerType: ProviderType) {
+    return apiRequest(`/admin/providers/${providerType}`, { method: 'DELETE' });
+  },
+};
+
 export async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {}

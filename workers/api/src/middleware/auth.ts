@@ -78,5 +78,10 @@ export const requireAuth = createMiddleware<{
   c.set('user', sessionData.user);
   c.set('sessionId', sessionData.sessionId);
 
+  // Throttle the write so active-user tracking does not add a D1 write to every request.
+  await c.env.DB.prepare(
+    "UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at < datetime('now', '-5 minutes'))"
+  ).bind(sessionData.user.id).run();
+
   await next();
 });

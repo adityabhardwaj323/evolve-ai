@@ -7,18 +7,20 @@ Last checked: 2026-12-03 (Asia/Calcutta)
 - Worker configuration: `workers/api/wrangler.toml`.
 - Wrangler version: 3.114.17; current Cloudflare CLI session is not authenticated.
 - Compatibility date: 2024-12-01; `nodejs_compat` enabled.
-- D1 binding: `DB`; migrations `0001`–`0004` are under `workers/api/migrations`.
+- D1 binding: `DB`; migrations `0001`–`0006` are under `workers/api/migrations`.
 - Staging and production IDs remain placeholders. Their intended names differ, but real remote isolation cannot be verified until separate databases are created.
 - CORS/CSRF use configured origins in deployed environments; development origins are permitted only under development/test. CSP varies by environment.
 - Worker secrets required: `ENCRYPTION_SECRET` and `SESSION_SECRET`. Values must be configured via Wrangler secrets and must never appear in source/docs/logs. The local-only development secret is ignored by Git.
+- Owner-only admin page access is configured with `ADMIN_USER_IDS`, a comma-separated list of authenticated account IDs. Do not use an email address as the authorization identity.
+- No platform provider key has been configured. Platform keys can be stored in the owner console, but shared-key chat routing is not implemented; no user requests will spend against the owner's provider accounts.
 - No frontend hosting configuration or deployed origin was verified.
 
 ## Checks completed
 
-- `npm test`: passed (provider 15; memory engine 8; Worker security 27 assertions; Worker API 19).
+- `npm test`: passed (provider 15; memory engine 8; Worker security 27 assertions; Worker API 22).
 - `npm run typecheck`: passed.
 - `npm run build`: passed.
-- Local Wrangler D1 migrations 0001–0004 applied successfully.
+- Local Wrangler D1 migrations 0001–0006 applied successfully; 0005 adds throttled recent activity and 0006 adds encrypted platform-key storage.
 - Local browser workflows inspected; no live provider request was made.
 - `wrangler whoami`: unauthenticated. No login attempted.
 - No remote resources, secrets, migrations, or deployments were created or changed.

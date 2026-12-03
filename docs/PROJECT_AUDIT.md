@@ -11,7 +11,7 @@ Audit date: 2026-12-03 (Asia/Calcutta)
 
 ## Architecture
 
-The repository is an npm workspace with a React/Vite/TypeScript web app, Hono/Cloudflare Worker API, shared contracts, six provider adapters, and a memory engine. Cloudflare D1 migrations 0001–0004 cover accounts, sessions, credentials, projects/conversations, memories, graph, feedback, usage, and access logs.
+The repository is an npm workspace with a React/Vite/TypeScript web app, Hono/Cloudflare Worker API, shared contracts, six provider adapters, and a memory engine. Cloudflare D1 migrations 0001–0006 cover accounts, sessions, credentials, projects/conversations, memories, graph, feedback, usage, access logs, recent activity, and encrypted platform provider credentials.
 
 ## Feature inventory
 
@@ -27,22 +27,24 @@ The repository is an npm workspace with a React/Vite/TypeScript web app, Hono/Cl
 | Feedback/corrections | Implemented; UI exercised | Feedback can create a correction candidate; no live assistant-message feedback journey without provider setup. |
 | Evolution | Implemented; UI exercised | Record-derived metrics are shown; product correctly avoids claiming model fine-tuning. |
 | Settings/privacy/export | Implemented; tested | Authenticated memory preferences API has tests; local settings and export workflow were exercised. |
+| Admin analytics | Implemented; locally tested | Owner-only API and page show registered users, emails, request/token totals, and users active in the last 15 minutes. Access is bound to configured authenticated user IDs, not unverified email strings. |
+| Platform provider keys | Encrypted admin storage implemented; shared chat use not enabled | Owner can save provider keys from the admin console; API returns masks only. User chat remains BYOK-only until shared-use quota/billing safeguards are agreed and implemented. No platform key was entered or used. |
 | Data deletion | Implemented; partially verified | Existing lifecycle/deletion APIs and cleanup exist; comprehensive account-wide deletion evidence remains outstanding. |
 | Usage/cost | Implemented; partially verified | Usage records/dashboard exist; no provider charges were incurred during this work. |
 | Responsive/accessibility | Partially verified | Local desktop workflows were checked; representative narrow viewport and accessibility review remain. |
 | Backend reliability/security | Implemented; local checks passed | Origin policy, project ownership, bounded memory query, generic client errors/redacted logs, input validation, and security controls have automated coverage. This is not a penetration test. |
-| D1 integrity | Locally tested | Wrangler local D1 applied migrations 0001–0004; no remote D1 was used. |
+| D1 integrity | Locally tested | Wrangler local D1 applied migrations 0001–0006; no remote D1 was used. |
 | Deployment | Blocked on account/resource setup | Wrangler is unauthenticated; staging and production D1 identifiers are placeholders; no remote deployment exists. |
 
 ## Verification performed
 
-- `npm test`: passed — provider SDK 15, memory engine 8, Worker security assertions 27, and API integration/provider/preferences tests 19.
+- `npm test`: passed — provider SDK 15, memory engine 8, Worker security assertions 27, and API integration/provider/preferences/admin tests 22.
 - `npm run typecheck`: passed across configured workspaces.
 - `npm run build`: passed, including the Vite production build.
 - `git diff --check`: passed; Git emitted only line-ending conversion warnings.
 - Wrangler 3.114.17; `wrangler whoami` reported unauthenticated. No login was attempted.
 - Local browser: registration, project create, project selection/conversation create, settings display, export, graph, feedback, and evolution screens inspected. No provider API call was made.
-- Local D1 migrations 0001–0004 applied. No remote resource, migration, secret, or deployment was touched.
+- Local D1 migrations 0001–0006 applied. No remote resource, migration, or deployment was touched. The admin ID allowlist is configured only in ignored local vars.
 
 ## Remaining gaps, ordered
 
