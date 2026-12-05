@@ -143,7 +143,7 @@ body { background-image: none !important; }
 
 /* Keep headings readable on the light landing surface. */
 .landing-shell [class~="text-white"] { color: var(--ui-text) !important; }
-.landing-shell [class~="text-transparent"] { color: var(--ui-accent) !important; background: none !important; -webkit-text-fill-color: var(--ui-accent) !important; }
+.landing-shell [class~="text-transparent"] { color: var(--ui-accent) !important; background: linear-gradient(105deg, #5269aa 10%, #7a78bd 90%) !important; background-clip: text !important; -webkit-background-clip: text !important; -webkit-text-fill-color: transparent !important; }
 .landing-shell button.primary-action, .landing-shell .primary-action { color: #fff !important; }
 
 /* Calm signed-in workspace surfaces and readable hierarchy. */
@@ -153,3 +153,40 @@ body { background-image: none !important; }
 .app-main .hero-gradient-text { color: var(--ui-accent) !important; background: none !important; -webkit-text-fill-color: var(--ui-accent) !important; }
 .app-main .text-white { color: var(--ui-text) !important; }
 .app-main .primary-action { color: #fff !important; }
+
+/* Subtle motion and depth for the public landing page. */
+.landing-shell { --ui-bg: #f5f6f8; --ui-accent: #5367a5; }
+.landing-header { transition: background-color .25s ease, box-shadow .25s ease; }
+.landing-logo { transition: transform .25s ease, background-color .25s ease; }
+.landing-header a:hover .landing-logo { transform: rotate(-6deg) scale(1.05); }
+.landing-hero { background-image: radial-gradient(ellipse at 78% 25%, rgba(83,103,165,.075), transparent 38%) !important; }
+.landing-hero::after { display: block !important; opacity: .22 !important; background-image: radial-gradient(rgba(83,103,165,.2) .65px, transparent .65px) !important; mask-image: linear-gradient(90deg, black, transparent 78%) !important; }
+.landing-glow { display: block !important; filter: blur(12px); animation: landing-drift 14s ease-in-out infinite alternate; }
+.landing-glow-one { background: radial-gradient(circle, rgba(83,103,165,.11), transparent 70%) !important; }
+.landing-glow-two { animation-delay: -7s; background: radial-gradient(circle, rgba(111,119,164,.08), transparent 70%) !important; }
+.landing-hero > div:not(.landing-glow) { animation: landing-rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.landing-hero > div:not(.landing-glow) > div:first-child { animation: landing-rise .7s .08s cubic-bezier(.2,.7,.2,1) both; }
+.landing-auth-card { box-shadow: 0 20px 55px rgba(25,35,50,.08), 0 2px 8px rgba(25,35,50,.03) !important; transition: transform .3s ease, box-shadow .3s ease !important; animation: landing-rise .8s .12s cubic-bezier(.2,.7,.2,1) both; }
+.landing-auth-card:hover { transform: translateY(-3px); box-shadow: 0 26px 62px rgba(25,35,50,.11), 0 2px 8px rgba(25,35,50,.03) !important; }
+.landing-feature-card { transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease !important; animation: landing-rise .55s cubic-bezier(.2,.7,.2,1) both; }
+.landing-feature-card:nth-child(2) { animation-delay: .06s; }
+.landing-feature-card:nth-child(3) { animation-delay: .12s; }
+.landing-feature-card:nth-child(4) { animation-delay: .18s; }
+.landing-feature-card:nth-child(5) { animation-delay: .24s; }
+.landing-feature-card:nth-child(6) { animation-delay: .3s; }
+.landing-feature-card:hover { transform: translateY(-4px) !important; border-color: #c6cde0 !important; box-shadow: 0 12px 26px rgba(25,35,50,.06) !important; }
+.feature-icon, .process-number { transition: transform .2s ease, background-color .2s ease; }
+.landing-feature-card:hover .feature-icon { transform: scale(1.06); background: #e7ebf5 !important; }
+.primary-action { transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease !important; }
+.primary-action:hover { transform: translateY(-2px) !important; box-shadow: 0 9px 18px rgba(53,72,124,.2) !important; }
+.secondary-action { transition: transform .2s ease, border-color .2s ease, background-color .2s ease !important; }
+.secondary-action:hover { transform: translateY(-2px); border-color: #cbd1de !important; background: #f9fafc !important; }
+.provider-ribbon span:not(:first-child) { transition: color .2s ease, transform .2s ease; }
+.provider-ribbon span:not(:first-child):hover { color: var(--ui-accent) !important; transform: translateY(-2px); }
+.access-card { transition: transform .25s ease, box-shadow .25s ease !important; }
+.access-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(25,35,50,.07) !important; }
+@keyframes landing-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes landing-drift { from { transform: translate3d(-10px, 0, 0) scale(.98); } to { transform: translate3d(12px, 12px, 0) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) {
+  .landing-shell *, .landing-shell *::before, .landing-shell *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}

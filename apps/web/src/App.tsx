@@ -149,7 +149,10 @@ export default function App() {
         setAuthError(res.error?.message || 'Authentication failed');
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Authentication error');
+      const message = err?.message || '';
+      setAuthError(/failed to fetch|networkerror|load failed/i.test(message)
+        ? 'Could not reach EvolveAI. Check your connection and try again.'
+        : message || 'Authentication error');
     } finally {
       setAuthSubmitting(false);
     }
