@@ -56,6 +56,7 @@ import { FeedbackRecord, KnowledgeEntity, KnowledgeRelation } from '@evolve-ai/s
 export type ActiveTab =
   | 'dashboard'
   | 'workspace'
+  | 'byok'
   | 'compare'
   | 'memory'
   | 'projects'
@@ -168,6 +169,7 @@ export default function App() {
   const navigationItems = [
     { id: 'dashboard', label: 'Overview', icon: Sparkles },
     { id: 'workspace', label: 'AI Workspace', icon: MessageSquare },
+    { id: 'byok', label: 'Bring Your Own Key', icon: KeyRound },
     { id: 'compare', label: 'Model Comparison', icon: Columns2 },
     { id: 'usage', label: 'Usage & Costs', icon: Activity },
     { id: 'memory', label: 'Memory Center', icon: Brain },
@@ -299,6 +301,18 @@ export default function App() {
           )}
           {activeTab === 'workspace' && (
             <WorkspaceView
+              key="platform-chat"
+              accessMode="platform"
+              credentials={credentials}
+              supportedProviders={supportedProviders}
+              platformProviders={platformProviders}
+              onNavigateToProviders={() => setActiveTab('settings')}
+            />
+          )}
+          {activeTab === 'byok' && (
+            <WorkspaceView
+              key="byok-chat"
+              accessMode="byok"
               credentials={credentials}
               supportedProviders={supportedProviders}
               platformProviders={platformProviders}
@@ -1188,71 +1202,78 @@ function WorkspaceView({
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] flex border border-slate-800 rounded-2xl overflow-hidden bg-slate-900/40">
+    <div className="workspace-frame">
       {/* Conversation Sidebar */}
-      <div className="w-64 border-r border-slate-800 bg-slate-950/60 flex flex-col shrink-0">
-        <div className="p-3 border-b border-slate-800">
+      <aside className="workspace-history">
+        <div className="workspace-history-heading">
+          <div><span className="workspace-kicker">YOUR SPACE</span><h2>Conversations <span>{conversations.length}</span></h2></div>
           <button
             onClick={handleNewConversation}
-            className="w-full py-2 px-3 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition-all"
+            className="workspace-new-chat"
           >
-            <Plus className="h-3.5 w-3.5" />
-            New Conversation
+            <Plus className="h-4 w-4" /> New chat
           </button>
         </div>
 
-        <div className="flex-1 p-2 space-y-1 overflow-y-auto">
+        <div className="workspace-history-list">
           {conversations.map((conv) => {
             const isActive = activeConvId === conv.id;
             return (
               <div
                 key={conv.id}
                 onClick={() => setActiveConvId(conv.id)}
-                className={`group flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition-all ${
+                className={`workspace-conversation group ${
                   isActive
-                    ? 'bg-slate-800 text-white font-medium border border-slate-700'
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                    ? 'workspace-conversation-active'
+                    : ''
                 }`}
               >
-                <div className="flex items-center gap-2 truncate">
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-lavender-400" />
-                  <span className="truncate">{conv.title}</span>
+                <div className="workspace-conversation-icon"><MessageSquare className="h-4 w-4" /></div>
+                <div className="min-w-0 flex-1">
+                  <span className="workspace-conversation-title">{conv.title}</span>
+                  <span className="workspace-conversation-meta">{conv.model || 'Conversation'}</span>
                 </div>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleDeleteConversation(conv.id);
                   }}
-                  className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 p-1"
+                  aria-label={`Delete ${conv.title}`}
+                  title="Delete conversation"
+                  className="workspace-delete-chat"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             );
           })}
           {conversations.length === 0 && (
-            <p className="text-[11px] text-slate-500 text-center py-6">No conversations yet.</p>
+            <div className="workspace-history-empty"><MessageSquare className="h-4 w-4" /><span>Your recent chats will appear here.</span></div>
           )}
         </div>
-      </div>
+        <div className="workspace-history-footer"><ShieldCheck className="h-4 w-4" /><span>Private workspace</span></div>
+      </aside>
 
       {/* Main Chat Interface */}
-      <div className="flex-1 flex flex-col min-w-0 bg-slate-900/30">
+      <section className="workspace-main">
         {/* Model Bar */}
-        <div className="h-14 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 bg-slate-950/40">
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span>Project for new chats</span>
-              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+        <div className="workspace-toolbar">
+          <div className="workspace-toolbar-title"><div className="workspace-title-icon"><Sparkles className="h-4 w-4" /></div><div><span className="workspace-kicker">EVOLVEAI CHAT</span><h2>{activeConvId ? conversations.find((conv) => conv.id === activeConvId)?.title || 'Conversation' : 'New conversation'}</h2></div></div>
+          <div className="workspace-controls">
+            <label className="workspace-control">
+              <span>Project</span>
+              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="workspace-select">
                 <option value="">Personal context</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </select>
             </label>
             {/* Provider Select */}
-            <select
+            <label className="workspace-control">
+              <span>Provider</span>
+              <select
               value={selectedProvider}
               onChange={(e) => setSelectedProvider(e.target.value as ProviderType)}
-              className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-lavender-500"
+              className="workspace-select"
             >
               {supportedProviders.map((p) => {
                 const isConnected = credentials.some((c) => c.providerType === p.id);
@@ -1264,12 +1285,15 @@ function WorkspaceView({
                 );
               })}
             </select>
+            </label>
 
             {/* Model Select */}
-            <select
+            <label className="workspace-control workspace-model-control">
+              <span>Model</span>
+              <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-lavender-500"
+              className="workspace-select"
             >
               {availableModels.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -1277,68 +1301,84 @@ function WorkspaceView({
                 </option>
               ))}
             </select>
+            </label>
           </div>
 
           {!credentials.some((c) => c.providerType === selectedProvider) && !platformProviders.some((provider) => provider.providerType === selectedProvider) && (
             <button
               onClick={onNavigateToProviders}
-              className="text-xs text-lavender-400 hover:text-lavender-300 flex items-center gap-1.5 font-medium"
+              className="workspace-connect-key"
             >
               <KeyRound className="h-3.5 w-3.5" />
-              Connect {selectedProvider} Key
+              Connect key
             </button>
           )}
         </div>
 
         {/* Message Stream Display */}
-        <div className="flex-1 p-6 overflow-y-auto space-y-4">
+        <div className={`workspace-messages ${messages.length === 0 ? 'workspace-messages-empty' : ''}`}>
+          {messages.length === 0 && (
+            <div className="workspace-welcome">
+              <div className="workspace-welcome-mark"><Brain className="h-6 w-6" /></div>
+              <span className="workspace-kicker">A CLEARER WAY TO THINK</span>
+              <h1>What would you like to work on?</h1>
+              <p>Ask a question, shape an idea, or pick up where your projects left off.</p>
+              <div className="workspace-prompts">
+                {[
+                  'Help me plan a project',
+                  'Explain a difficult idea',
+                  'Help me compare options',
+                ].map((prompt) => <button key={prompt} type="button" onClick={() => setInputPrompt(prompt)}>{prompt}<ArrowUpRight className="h-3.5 w-3.5" /></button>)}
+              </div>
+            </div>
+          )}
           {messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex gap-3 max-w-3xl ${
-                msg.role === 'user' ? 'ml-auto justify-end' : 'mr-auto justify-start'
+              className={`workspace-message ${
+                msg.role === 'user' ? 'workspace-message-user' : 'workspace-message-assistant'
               }`}
             >
               {msg.role === 'assistant' && (
-                <div className="h-8 w-8 rounded-lg bg-lavender-600/20 border border-lavender-500/30 flex items-center justify-center shrink-0 text-lavender-300">
+                <div className="workspace-assistant-mark">
                   <Brain className="h-4 w-4" />
                 </div>
               )}
-              <div className="max-w-[calc(100%-2.75rem)] space-y-2">
+              <div className="workspace-message-content">
                 <div
-                  className={`p-4 rounded-xl text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`workspace-message-bubble whitespace-pre-wrap ${
                     msg.role === 'user'
-                      ? 'bg-lavender-600 text-white rounded-br-none shadow-sm'
-                      : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-bl-none shadow-sm'
+                      ? 'workspace-message-bubble-user'
+                      : 'workspace-message-bubble-assistant'
                   }`}
                 >
                   {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
                 </div>
                 {msg.role === 'assistant' && msg.content && !isStreaming && (
-                  <div className="flex items-center gap-2 pl-1 text-[11px] text-slate-500">
-                    {feedbackSent.has(msg.id) ? <span className="text-emerald-400">Feedback saved</span> : <>
+                  <div className="workspace-feedback">
+                    {feedbackSent.has(msg.id) ? <span className="workspace-feedback-saved">Feedback saved</span> : <>
                       <span>Was this response useful?</span>
-                      <button onClick={() => void submitMessageFeedback(msg, true)} className="hover:text-emerald-300">Yes</button>
-                      <button onClick={() => void submitMessageFeedback(msg, false)} className="hover:text-rose-300">No, suggest a correction</button>
+                      <button onClick={() => void submitMessageFeedback(msg, true)}>Yes</button>
+                      <button onClick={() => void submitMessageFeedback(msg, false)}>Suggest a correction</button>
                     </>}
                   </div>
                 )}
                 {msg.role === 'assistant' && correctionMessageId === msg.id && !feedbackSent.has(msg.id) && (
                   <form onSubmit={(event) => { event.preventDefault(); void submitMessageFeedback(msg, false, correctionText.trim()); }} className="space-y-2">
                     <textarea required maxLength={2000} value={correctionText} onChange={(event) => setCorrectionText(event.target.value)} placeholder="What should EvolveAI remember instead?" className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200" />
-                    <div className="flex gap-2"><button disabled={!correctionText.trim()} className="px-3 py-1.5 rounded-lg bg-lavender-700 text-xs text-white disabled:opacity-50">Save correction as a memory candidate</button><button type="button" onClick={() => setCorrectionMessageId(null)} className="text-xs text-slate-400">Cancel</button></div>
+                    <div className="flex gap-2"><button disabled={!correctionText.trim()} className="workspace-save-correction">Save correction</button><button type="button" onClick={() => setCorrectionMessageId(null)} className="workspace-cancel-correction">Cancel</button></div>
                   </form>
                 )}
               </div>
             </div>
           ))}
-          {feedbackError && <p role="alert" className="text-xs text-rose-300">{feedbackError}</p>}
+          {feedbackError && <p role="alert" className="workspace-feedback-error">{feedbackError}</p>}
           <div ref={chatEndRef} />
         </div>
 
         {/* Composer */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950/60">
-          <form onSubmit={handleSendMessage} className="flex gap-2">
+        <div className="workspace-composer-wrap">
+          <form onSubmit={handleSendMessage} className="workspace-composer">
             <textarea
               rows={2}
               value={inputPrompt}
@@ -1349,30 +1389,34 @@ function WorkspaceView({
                   handleSendMessage();
                 }
               }}
-              placeholder={`Message ${selectedModel}... (Press Enter to send, Shift+Enter for new line)`}
-              className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-lavender-500 resize-none"
+              placeholder={`Message ${selectedModel}...`}
+              aria-label="Your message"
+              className="workspace-composer-input"
             />
             {isStreaming ? (
               <button
                 type="button"
                 onClick={handleStopStream}
-                className="px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all"
+                className="workspace-stop-button"
               >
                 <Square className="h-4 w-4 fill-current" />
-                Stop
+                Stop generating
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={!inputPrompt.trim()}
-                className="px-5 rounded-xl bg-lavender-600 hover:bg-lavender-500 text-white font-semibold flex items-center justify-center disabled:opacity-40 transition-all shadow-md shadow-lavender-600/30"
+                aria-label="Send message"
+                title="Send message"
+                className="workspace-send-button"
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-[18px] w-[18px]" />
               </button>
             )}
           </form>
+          <div className="workspace-composer-hint"><span>Enter to send</span><span>Shift + Enter for a new line</span><span className="workspace-composer-model">Using {selectedModel}</span></div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -1916,23 +1960,23 @@ function ProvidersView({
 
       {/* Connect Modal */}
       {modalProvider && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg p-6 md:p-7 rounded-[24px] bg-[#11111b] border border-white/[0.1] shadow-2xl shadow-black/50 space-y-5">
+        <div className="provider-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="provider-modal w-full max-w-lg p-6 md:p-7 space-y-5">
             <div className="flex items-start gap-3"><div className="provider-mark provider-mark-large">{modalProvider.name.slice(0, 1)}</div><div><h4 className="text-lg font-semibold text-white">Connect {modalProvider.name}</h4><p className="text-xs text-slate-400 mt-1.5">Enter your key below. It will be encrypted for your account before it is saved.</p></div></div>
 
             <form onSubmit={handleSaveCredential} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Connection Label</label>
+                <label className="provider-modal-label block text-xs font-medium mb-1">Connection label</label>
                 <input
                   type="text"
                   value={labelInput}
                   onChange={(e) => setLabelInput(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100"
+                  className="provider-modal-input w-full rounded-lg px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
-                  <label htmlFor="provider-api-key" className="block text-xs font-medium text-slate-300 mb-1.5">API key <span className="text-rose-300">*</span></label>
+                  <label htmlFor="provider-api-key" className="provider-modal-label block text-xs font-medium mb-1.5">API key <span className="text-rose-500">*</span></label>
                 <div className="relative"><input
                   id="provider-api-key"
                   type={showApiKey ? 'text' : 'password'}
@@ -1941,19 +1985,19 @@ function ProvidersView({
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   placeholder={`Paste your ${modalProvider.name} key here`}
-                  className="w-full bg-[#090911] border border-white/[0.1] focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10 rounded-xl px-3.5 py-3 pr-11 text-sm text-slate-100 font-mono outline-none transition"
-                /><button type="button" aria-label={showApiKey ? 'Hide API key' : 'Show API key'} onClick={() => setShowApiKey((shown) => !shown)} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-slate-200">{showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
-                <p className="mt-2 text-[10px] text-slate-500 flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400" />Only a masked version is shown after saving.</p>
+                  className="provider-modal-input provider-modal-key-input w-full rounded-xl px-3.5 py-3 pr-11 text-sm font-mono outline-none transition"
+                /><button type="button" aria-label={showApiKey ? 'Hide API key' : 'Show API key'} onClick={() => setShowApiKey((shown) => !shown)} className="provider-modal-toggle absolute right-2 top-1/2 -translate-y-1/2 p-2">{showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
+                <p className="provider-modal-note mt-2 text-[11px] flex items-center gap-1.5"><LockKeyhole className="h-3.5 w-3.5" />Your full key is encrypted before it is saved.</p>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Default Model</label>
+                <label className="provider-modal-label block text-xs font-medium mb-1">Default model</label>
                 <input
                   type="text"
                   required
                   value={defaultModelInput}
                   onChange={(e) => setDefaultModelInput(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100"
+                  className="provider-modal-input w-full rounded-lg px-3 py-2 text-sm"
                 />
               </div>
 
@@ -1961,14 +2005,14 @@ function ProvidersView({
                 <button
                   type="button"
                   onClick={() => { setModalProvider(null); setApiKeyInput(''); setShowApiKey(false); }}
-                  className="flex-1 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-xs font-semibold text-slate-300"
+                  className="provider-modal-cancel flex-1 py-2.5 rounded-xl text-sm font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-xs font-semibold text-white flex items-center justify-center gap-2 shadow-lg shadow-violet-950/60"
+                  className="provider-modal-save flex-1 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
                 >
                   {isSubmitting ? 'Encrypting & Saving...' : 'Save Encrypted Key'}
                 </button>
