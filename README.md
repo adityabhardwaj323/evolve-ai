@@ -29,3 +29,5 @@ EvolveAI allows every registered user to connect their personal AI providers and
 
 ## License
 MIT
+
+**Live application:** [evolve-ai-six.vercel.app](https://evolve-ai-six.vercel.app/)
