@@ -9,13 +9,17 @@ import { conversationsRouter } from './routes/conversations.js';
 import { memoryRouter } from './routes/memory.js';
 import { projectsRouter } from './routes/projects.js';
 import { usageRouter } from './routes/usage.js';
+import { graphRouter } from './routes/graph.js';
+import { feedbackRouter } from './routes/feedback.js';
+import { preferencesRouter } from './routes/preferences.js';
+import { adminRouter } from './routes/admin.js';
 
 export interface Env {
   DB: D1Database;
   ENCRYPTION_SECRET: string;
-  SESSION_SECRET: string;
   ENVIRONMENT: string;
   CLIENT_ORIGIN?: string;
+  ADMIN_USER_IDS?: string;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -24,18 +28,15 @@ app.use('*', logger());
 
 // Explicit CORS configuration with strict origins - no wildcards with credentials
 app.use('*', async (c, next) => {
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-  ];
-  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) {
-    allowedOrigins.push(c.env.CLIENT_ORIGIN);
-  }
+  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
+    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
+    : [];
+  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
 
   const originHeader = c.req.header('Origin');
   const allowedOrigin = originHeader && allowedOrigins.includes(originHeader)
     ? originHeader
-    : allowedOrigins[0];
+    : '';
 
   const corsMiddleware = cors({
     origin: allowedOrigin,
@@ -49,13 +50,15 @@ app.use('*', async (c, next) => {
 // Modern Security response headers middleware
 app.use('*', async (c, next) => {
   await next();
+  const connectSources = ["connect-src 'self'", c.env.CLIENT_ORIGIN || ''];
+  if (c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test') connectSources.push('http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8787');
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "font-src 'self' data:",
-    "connect-src 'self' http://localhost:5173 http://localhost:8787 " + (c.env.CLIENT_ORIGIN || ''),
+    connectSources.filter(Boolean).join(' '),
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -108,16 +111,20 @@ app.route('/conversations', conversationsRouter);
 app.route('/memory', memoryRouter);
 app.route('/projects', projectsRouter);
 app.route('/usage', usageRouter);
+app.route('/knowledge-graph', graphRouter);
+app.route('/feedback', feedbackRouter);
+app.route('/preferences', preferencesRouter);
+app.route('/admin', adminRouter);
 
 // Error handling
 app.onError((err, c) => {
-  console.error('Unhandled API Error:', err);
+  console.error('Unhandled API error:', err instanceof Error ? err.name : 'UnknownError');
   return c.json(
     {
       success: false,
       error: {
         code: 'INTERNAL_SERVER_ERROR',
-        message: err.message || 'An unexpected error occurred',
+        message: 'An unexpected error occurred. Please try again.',
       },
     },
     500

@@ -7,9 +7,51 @@ import {
   Message,
   UsageEvent,
   CompareResponse,
+  Memory,
+  KnowledgeEntity,
+  KnowledgeRelation,
+  FeedbackRecord,
+  FeedbackType,
+  Project,
 } from '@evolve-ai/shared-types';
 
 const API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8787';
+
+export const HealthApi = {
+  async isOnline(): Promise<boolean> {
+    try {
+      const response = await fetch(`${API_BASE}/health`, { method: 'GET', credentials: 'omit' });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  },
+};
+
+export const AdminApi = {
+  async getAccess(): Promise<boolean> {
+    const res = await apiRequest<{ isAdmin: boolean }>('/admin/access');
+    return res.success && Boolean(res.data?.isAdmin);
+  },
+  async getOverview(limit = 100) {
+    return apiRequest<{
+      totalUsers: number;
+      activeUsersLast15Minutes: number;
+      activeWindowMinutes: number;
+      users: Array<{ id: string; email: string; name: string; created_at: string; last_seen_at: string | null; request_count: number; total_tokens: number }>;
+      hasMore: boolean;
+    }>(`/admin/overview?limit=${limit}`);
+  },
+  async getPlatformProviders() {
+    return apiRequest<Array<{ id: string; provider_type: ProviderType; label: string; masked_key: string; default_model: string; is_active: number }>>('/admin/providers');
+  },
+  async savePlatformProvider(data: { providerType: ProviderType; label?: string; apiKey: string; defaultModel: string }) {
+    return apiRequest('/admin/providers', { method: 'POST', body: JSON.stringify(data) });
+  },
+  async deletePlatformProvider(providerType: ProviderType) {
+    return apiRequest(`/admin/providers/${providerType}`, { method: 'DELETE' });
+  },
+};
 
 export async function apiRequest<T = any>(
   path: string,
@@ -89,6 +131,10 @@ export const ProvidersApi = {
     const res = await apiRequest<ProviderCredentialPublic[]>('/providers/credentials');
     return res.data || [];
   },
+  async getPlatform(): Promise<Array<{ providerType: ProviderType; defaultModel: string }>> {
+    const res = await apiRequest<Array<{ provider_type: ProviderType; default_model: string }>>('/providers/platform');
+    return (res.data || []).map((row) => ({ providerType: row.provider_type, defaultModel: row.default_model }));
+  },
   async connectCredential(data: {
     providerType: ProviderType;
     label?: string;
@@ -116,21 +162,51 @@ export const ProvidersApi = {
 // Conversations & Messages API
 export const ConversationsApi = {
   async list(): Promise<Conversation[]> {
-    const res = await apiRequest<Conversation[]>('/conversations');
-    return res.data || [];
+    const res = await apiRequest<any[]>('/conversations');
+    return (res.data || []).map(mapConversation);
   },
   async get(id: string): Promise<{ conversation: Conversation; messages: Message[] } | null> {
-    const res = await apiRequest<{ conversation: Conversation; messages: Message[] }>(`/conversations/${id}`);
-    return res.data || null;
+    const res = await apiRequest<{ conversation: any; messages: any[] }>(`/conversations/${id}`);
+    if (!res.data) return null;
+    return { conversation: mapConversation(res.data.conversation), messages: (res.data.messages || []).map(mapMessage) };
   },
-  async create(data: { title?: string; providerType: ProviderType; model: string }): Promise<Conversation | null> {
-    const res = await apiRequest<Conversation>('/conversations', { method: 'POST', body: JSON.stringify(data) });
-    return res.data || null;
+  async create(data: { title?: string; providerType: ProviderType; model: string; projectId?: string | null }): Promise<Conversation | null> {
+    const res = await apiRequest<{ id: string; title: string }>('/conversations', { method: 'POST', body: JSON.stringify(data) });
+    if (!res.data) return null;
+    return { id: res.data.id, userId: '', projectId: data.projectId || null, title: res.data.title, providerType: data.providerType, model: data.model, isTemporary: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   },
   async delete(id: string) {
     return apiRequest(`/conversations/${id}`, { method: 'DELETE' });
   },
 };
+
+function mapConversation(row: any): Conversation {
+  return {
+    id: row.id,
+    userId: row.userId ?? row.user_id,
+    projectId: row.projectId ?? row.project_id ?? null,
+    title: row.title,
+    providerType: row.providerType ?? row.provider_type,
+    model: row.model,
+    isTemporary: Boolean(row.isTemporary ?? row.is_temporary),
+    createdAt: row.createdAt ?? row.created_at,
+    updatedAt: row.updatedAt ?? row.updated_at,
+  };
+}
+
+function mapMessage(row: any): Message {
+  return {
+    id: row.id,
+    conversationId: row.conversationId ?? row.conversation_id,
+    userId: row.userId ?? row.user_id,
+    role: row.role,
+    content: row.content,
+    model: row.model,
+    providerType: row.providerType ?? row.provider_type,
+    tokenCount: row.tokenCount ?? row.token_count,
+    createdAt: row.createdAt ?? row.created_at,
+  };
+}
 
 // Chat & Generation API
 export const ChatApi = {
@@ -250,5 +326,138 @@ export const UsageApi = {
       byProvider: Array<{ provider_type: ProviderType; requests: number; tokens: number }>;
       recentEvents: UsageEvent[];
     }>('/usage');
+  },
+};
+
+// Memory Center API
+export const MemoryApi = {
+  async list(filters?: { status?: string; category?: string; projectId?: string; search?: string }): Promise<Memory[]> {
+    let url = '/memory?';
+    if (filters?.status) url += `status=${encodeURIComponent(filters.status)}&`;
+    if (filters?.category) url += `category=${encodeURIComponent(filters.category)}&`;
+    if (filters?.projectId !== undefined) url += `projectId=${encodeURIComponent(filters.projectId)}&`;
+    if (filters?.search) url += `search=${encodeURIComponent(filters.search)}&`;
+
+    const res = await apiRequest<Memory[]>(url);
+    return res.data || [];
+  },
+  async getStats(): Promise<any> {
+    const res = await apiRequest('/memory/stats');
+    return res.data || {};
+  },
+  async create(data: { category: string; content: string; title?: string; projectId?: string; importance?: number }): Promise<any> {
+    return apiRequest('/memory', { method: 'POST', body: JSON.stringify(data) });
+  },
+  async approve(id: string): Promise<any> {
+    return apiRequest(`/memory/${id}/approve`, { method: 'POST' });
+  },
+  async reject(id: string): Promise<any> {
+    return apiRequest(`/memory/${id}/reject`, { method: 'POST' });
+  },
+  async archive(id: string): Promise<any> {
+    return apiRequest(`/memory/${id}/archive`, { method: 'POST' });
+  },
+  async restore(id: string): Promise<any> {
+    return apiRequest(`/memory/${id}/restore`, { method: 'POST' });
+  },
+  async pin(id: string): Promise<any> {
+    return apiRequest(`/memory/${id}/pin`, { method: 'POST' });
+  },
+  async delete(id: string): Promise<any> {
+    return apiRequest(`/memory/${id}`, { method: 'DELETE' });
+  },
+  async deleteAll(): Promise<any> {
+    return apiRequest('/memory/all', { method: 'DELETE' });
+  },
+  async export(): Promise<any> {
+    const res = await apiRequest('/memory/export');
+    return res.data;
+  },
+  async extract(conversationId: string, messages: any[], providerType?: string): Promise<any> {
+    const res = await apiRequest('/memory/extract', {
+      method: 'POST',
+      body: JSON.stringify({ conversationId, messages, providerType }),
+    });
+    return res.data;
+  },
+};
+
+// Knowledge Graph API
+export const GraphApi = {
+  async getGraph(projectId?: string): Promise<{ entities: KnowledgeEntity[]; relations: KnowledgeRelation[] }> {
+    const url = projectId ? `/knowledge-graph?projectId=${encodeURIComponent(projectId)}` : '/knowledge-graph';
+    const res = await apiRequest<{ entities: KnowledgeEntity[]; relations: KnowledgeRelation[] }>(url);
+    if (!res.success || !res.data) throw new Error(res.error?.message || 'Could not load knowledge graph.');
+    return res.data;
+  },
+  async createEntity(data: { name: string; entityType: string; description?: string; projectId?: string }) {
+    return apiRequest('/knowledge-graph/entities', { method: 'POST', body: JSON.stringify(data) });
+  },
+  async createRelation(data: { sourceEntityId: string; targetEntityId: string; relationType: string }) {
+    return apiRequest('/knowledge-graph/relations', { method: 'POST', body: JSON.stringify(data) });
+  },
+  async deleteEntity(id: string) {
+    return apiRequest(`/knowledge-graph/entities/${id}`, { method: 'DELETE' });
+  },
+};
+
+// Feedback API
+export const FeedbackApi = {
+  async list(): Promise<FeedbackRecord[]> {
+    const res = await apiRequest<FeedbackRecord[]>('/feedback');
+    return res.data || [];
+  },
+  async submit(data: {
+    messageId: string;
+    conversationId?: string;
+    providerType?: ProviderType;
+    model?: string;
+    rating: number;
+    feedbackType: FeedbackType;
+    correctionText?: string;
+    memoryIds?: string[];
+  }) {
+    return apiRequest('/feedback', { method: 'POST', body: JSON.stringify(data) });
+  },
+};
+
+// Project workspaces API
+export const ProjectsApi = {
+  async list(): Promise<Project[]> {
+    const res = await apiRequest<Array<Project | {
+      id: string; user_id: string; name: string; description?: string | null;
+      goals?: string | null; tech_stack?: string | null; created_at: string; updated_at: string;
+    }>>('/projects');
+    if (!res.success) throw new Error(res.error?.message || 'Could not load projects.');
+    return (res.data || []).map((project) => ({
+      id: project.id,
+      userId: 'userId' in project ? project.userId : project.user_id,
+      name: project.name,
+      description: project.description || undefined,
+      goals: project.goals || undefined,
+      techStack: 'techStack' in project ? project.techStack : ('tech_stack' in project ? project.tech_stack || undefined : undefined),
+      createdAt: 'createdAt' in project ? project.createdAt : project.created_at,
+      updatedAt: 'updatedAt' in project ? project.updatedAt : project.updated_at,
+    }));
+  },
+  async create(data: { name: string; description?: string; goals?: string; techStack?: string }) {
+    return apiRequest('/projects', { method: 'POST', body: JSON.stringify(data) });
+  },
+  async update(id: string, data: { name?: string; description?: string; goals?: string; techStack?: string }) {
+    return apiRequest(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) });
+  },
+  async delete(id: string) {
+    return apiRequest(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+};
+
+export const PreferencesApi = {
+  async get(): Promise<{ autoMemoryExtract: boolean; memoryInjectionEnabled: boolean }> {
+    const res = await apiRequest<{ autoMemoryExtract: boolean; memoryInjectionEnabled: boolean }>('/preferences');
+    if (!res.success || !res.data) throw new Error(res.error?.message || 'Could not load privacy settings.');
+    return res.data;
+  },
+  async update(data: Partial<{ autoMemoryExtract: boolean; memoryInjectionEnabled: boolean }>) {
+    return apiRequest('/preferences', { method: 'PATCH', body: JSON.stringify(data) });
   },
 };

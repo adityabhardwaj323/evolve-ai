@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   Zap,
   Layers,
-  Database,
   Send,
   Square,
   Trash2,
@@ -24,6 +23,10 @@ import {
   LogOut,
   AlertCircle,
   ExternalLink,
+  ArrowUpRight,
+  Eye,
+  EyeOff,
+  LockKeyhole,
 } from 'lucide-react';
 import {
   ProviderMetadata,
@@ -39,7 +42,16 @@ import {
   ConversationsApi,
   ChatApi,
   UsageApi,
+  ProjectsApi,
+  PreferencesApi,
+  MemoryApi,
+  FeedbackApi,
+  GraphApi,
+  HealthApi,
+  AdminApi,
 } from './services/api';
+import { Project } from '@evolve-ai/shared-types';
+import { FeedbackRecord, KnowledgeEntity, KnowledgeRelation } from '@evolve-ai/shared-types';
 
 export type ActiveTab =
   | 'dashboard'
@@ -52,12 +64,17 @@ export type ActiveTab =
   | 'evolution'
   | 'providers'
   | 'usage'
-  | 'settings';
+  | 'settings'
+  | 'admin';
+
+type PlatformProvider = { providerType: ProviderType; defaultModel: string };
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [currentUser, setCurrentUser] = useState<{ id: string; email: string; name: string } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [workerOnline, setWorkerOnline] = useState<boolean | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // Authentication State
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -70,9 +87,18 @@ export default function App() {
   // Connected providers state
   const [credentials, setCredentials] = useState<ProviderCredentialPublic[]>([]);
   const [supportedProviders, setSupportedProviders] = useState<ProviderMetadata[]>([]);
+  const [platformProviders, setPlatformProviders] = useState<PlatformProvider[]>([]);
 
   useEffect(() => {
     checkAuth();
+    let mounted = true;
+    const checkWorker = async () => {
+      const online = await HealthApi.isOnline();
+      if (mounted) setWorkerOnline(online);
+    };
+    void checkWorker();
+    const timer = window.setInterval(() => void checkWorker(), 30000);
+    return () => { mounted = false; window.clearInterval(timer); };
   }, []);
 
   const checkAuth = async () => {
@@ -80,20 +106,26 @@ export default function App() {
     const res = await AuthApi.getMe();
     if (res.success && res.data?.user) {
       setCurrentUser(res.data.user);
+      setAuthError(null);
       loadGlobalData();
     } else {
       setCurrentUser(null);
+      if (res.error?.code === 'NETWORK_ERROR') setAuthError('Cannot reach the EvolveAI API. Check that the Worker is running and try again.');
     }
     setAuthLoading(false);
   };
 
   const loadGlobalData = async () => {
-    const [creds, supported] = await Promise.all([
+    const [creds, supported, adminAccess, platform] = await Promise.all([
       ProvidersApi.getCredentials(),
       ProvidersApi.getSupported(),
+      AdminApi.getAccess(),
+      ProvidersApi.getPlatform(),
     ]);
     setCredentials(creds);
     setSupportedProviders(supported);
+    setIsAdmin(adminAccess);
+    setPlatformProviders(platform);
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -127,13 +159,13 @@ export default function App() {
     await AuthApi.logout();
     setCurrentUser(null);
     setCredentials([]);
+    setIsAdmin(false);
   };
 
   const navigationItems = [
     { id: 'dashboard', label: 'Overview', icon: Sparkles },
     { id: 'workspace', label: 'AI Workspace', icon: MessageSquare },
     { id: 'compare', label: 'Model Comparison', icon: Columns2 },
-    { id: 'providers', label: 'AI Providers (BYOK)', icon: KeyRound },
     { id: 'usage', label: 'Usage & Costs', icon: Activity },
     { id: 'memory', label: 'Memory Center', icon: Brain },
     { id: 'projects', label: 'Projects', icon: FolderKanban },
@@ -141,6 +173,7 @@ export default function App() {
     { id: 'feedback', label: 'Feedback Loop', icon: ThumbsUp },
     { id: 'evolution', label: 'Evolution Lab', icon: FlaskConical },
     { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'admin', label: 'Admin console', icon: ShieldCheck },
   ] as const;
 
   if (authLoading) {
@@ -156,223 +189,145 @@ export default function App() {
 
   // Unauthenticated view
   if (!currentUser) {
-    return (
-      <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col justify-center items-center px-4 font-sans selection:bg-lavender-500 selection:text-white">
-        <div className="w-full max-w-md p-8 rounded-2xl bg-slate-900/80 border border-slate-800 backdrop-blur-xl shadow-2xl space-y-6">
-          <div className="text-center space-y-2">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-lavender-600 to-indigo-500 mx-auto flex items-center justify-center shadow-lg shadow-lavender-500/20">
-              <Brain className="h-6 w-6 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-lavender-200 bg-clip-text text-transparent">
-              EvolveAI
-            </h1>
-            <p className="text-xs text-slate-400">
-              Personal, Model-Agnostic, Self-Evolving Intelligence
-            </p>
-          </div>
-
-          <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs font-semibold">
-            <button
-              onClick={() => { setAuthMode('login'); setAuthError(null); }}
-              className={`flex-1 py-1.5 rounded-md transition-all ${authMode === 'login' ? 'bg-lavender-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => { setAuthMode('register'); setAuthError(null); }}
-              className={`flex-1 py-1.5 rounded-md transition-all ${authMode === 'register' ? 'bg-lavender-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
-            >
-              Register
-            </button>
-          </div>
-
-          {authError && (
-            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleAuthSubmit} className="space-y-4">
-            {authMode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Your Name</label>
-                <input
-                  type="text"
-                  required
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  placeholder="e.g. Alex Turing"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-lavender-500"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
-              <input
-                type="email"
-                required
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-lavender-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Password (min. 12 characters)</label>
-              <input
-                type="password"
-                required
-                minLength={12}
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-lavender-500"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="w-full py-2.5 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-white text-sm font-semibold transition-all shadow-md shadow-lavender-600/30 flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {authSubmitting ? (
-                <>
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  <span>Authenticating...</span>
-                </>
-              ) : (
-                <span>{authMode === 'login' ? 'Sign In to Workspace' : 'Create Free Account'}</span>
-              )}
-            </button>
-          </form>
-
-          <div className="pt-2 border-t border-slate-800/80 text-center">
-            <span className="text-[11px] text-slate-500">
-              Zero-Spending Tier • AES-256-GCM Encrypted BYOK
-            </span>
-          </div>
-        </div>
-      </div>
-    );
+    return <LandingPage
+      authMode={authMode}
+      setAuthMode={(mode) => { setAuthMode(mode); setAuthError(null); }}
+      authName={authName}
+      setAuthName={setAuthName}
+      authEmail={authEmail}
+      setAuthEmail={setAuthEmail}
+      authPassword={authPassword}
+      setAuthPassword={setAuthPassword}
+      authError={authError}
+      authSubmitting={authSubmitting}
+      workerOnline={workerOnline}
+      onSubmit={handleAuthSubmit}
+    />;
   }
 
   return (
-    <div className="flex h-screen w-full bg-slate-950 text-slate-100 overflow-hidden font-sans selection:bg-lavender-500 selection:text-white">
+    <div className="app-shell flex h-screen w-full text-slate-100 overflow-hidden font-sans selection:bg-lavender-500 selection:text-white">
       {/* Sidebar */}
-      <aside className="w-64 border-r border-slate-800 bg-slate-900/70 backdrop-blur-md flex flex-col shrink-0">
-        <div className="h-16 border-b border-slate-800 flex items-center px-5 gap-3">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-lavender-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-lavender-500/20">
+      <aside className="app-sidebar w-64 border-r flex flex-col shrink-0">
+        <div className="h-[76px] border-b border-white/[0.07] flex items-center px-5 gap-3">
+          <div className="h-10 w-10 rounded-[14px] bg-gradient-to-br from-[#c4b5fd] via-[#8b5cf6] to-[#5b21b6] flex items-center justify-center shadow-lg shadow-violet-950/70 ring-1 ring-white/20">
             <Brain className="h-5 w-5 text-white" />
           </div>
           <div>
             <h1 className="font-bold text-base tracking-tight bg-gradient-to-r from-white via-slate-200 to-lavender-200 bg-clip-text text-transparent">
               EvolveAI
             </h1>
-            <p className="text-[10px] text-lavender-400 font-medium tracking-wide uppercase">
-              Model Agnostic OS
+            <p className="text-[10px] text-violet-300/70 font-medium tracking-[0.18em] uppercase mt-0.5">
+              Personal intelligence
             </p>
           </div>
         </div>
 
         {/* Navigation list */}
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {navigationItems.map((item) => {
+        <div className="px-5 pt-6 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">Workspace</div>
+        <nav className="flex-1 px-3 pb-4 space-y-1 overflow-y-auto">
+          {navigationItems.filter((item) => item.id !== 'admin' || isAdmin).map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                className={`nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
                   isActive
-                    ? 'bg-lavender-600/15 text-lavender-300 border border-lavender-500/30 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                    ? 'nav-item-active text-white'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                 }`}
               >
-                <Icon className={`h-4 w-4 ${isActive ? 'text-lavender-400' : 'text-slate-400'}`} />
+                <Icon className={`h-[17px] w-[17px] ${isActive ? 'text-violet-300' : 'text-slate-500'}`} />
                 <span>{item.label}</span>
-                {isActive && <ChevronRight className="h-3.5 w-3.5 ml-auto text-lavender-400" />}
+                {isActive && <ChevronRight className="h-3.5 w-3.5 ml-auto text-violet-300" />}
               </button>
             );
           })}
         </nav>
 
         {/* User profile & BYOK status */}
-        <div className="p-3 border-t border-slate-800/80 bg-slate-950/40 space-y-2">
-          <div className="flex items-center justify-between px-2 text-xs">
-            <span className="font-medium text-slate-300 truncate max-w-[130px]">{currentUser.name}</span>
+        <div className="p-3 border-t border-white/[0.07] space-y-3">
+          <div className="p-3 rounded-xl border border-white/[0.07] bg-white/[0.025] flex items-center gap-2.5">
+            <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">{currentUser.name.slice(0, 1).toUpperCase()}</div>
+            <div className="min-w-0 flex-1"><span className="block text-xs font-medium text-slate-200 truncate">{currentUser.name}</span><span className="block text-[10px] text-slate-500 truncate">Personal workspace</span></div>
             <button
               onClick={handleLogout}
               title="Logout"
-              className="text-slate-500 hover:text-rose-400 transition-colors p-1"
+              className="text-slate-500 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-white/[0.05]"
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 flex items-center gap-2.5">
+          <button onClick={() => setActiveTab('settings')} className="w-full p-2.5 rounded-xl bg-violet-400/[0.07] border border-violet-300/[0.12] flex items-center gap-2.5 text-left hover:bg-violet-400/[0.11] transition-colors">
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            <div className="text-[11px] leading-tight">
-              <span className="font-semibold text-slate-200">{credentials.length} Providers</span>
-              <p className="text-slate-500 text-[10px]">AES-256-GCM Secure</p>
-            </div>
-          </div>
+            <div className="text-[11px] leading-tight flex-1"><span className="font-semibold text-slate-200">{credentials.length ? `${credentials.length} personal key${credentials.length === 1 ? '' : 's'}` : platformProviders.length ? `${platformProviders.length} shared provider${platformProviders.length === 1 ? '' : 's'} available` : 'Connect your first model'}</span><p className="text-slate-500 text-[10px] mt-1">Provider access in Settings</p></div>
+            <ArrowUpRight className="h-3.5 w-3.5 text-slate-500" />
+          </button>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <header className="h-16 border-b border-slate-800/80 bg-slate-900/40 backdrop-blur-md px-8 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-slate-400 capitalize">{activeTab}</span>
+      <main className="app-main flex-1 flex flex-col min-w-0 overflow-y-auto">
+        <header className="app-topbar h-[76px] border-b border-white/[0.06] px-5 md:px-8 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3 text-sm">
+            <div className="h-8 w-8 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center justify-center"><Layers className="h-4 w-4 text-violet-300" /></div>
+            <div><span className="block text-[10px] uppercase tracking-[0.16em] text-slate-600">EvolveAI / Workspace</span><span className="block text-sm font-medium text-slate-200 capitalize mt-0.5">{activeTab}</span></div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              API Worker Online
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${workerOnline === true ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : workerOnline === false ? 'bg-rose-500/10 text-rose-300 border-rose-500/20' : 'bg-slate-800 text-slate-400 border-slate-700'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${workerOnline === true ? 'bg-emerald-400 animate-pulse' : workerOnline === false ? 'bg-rose-400' : 'bg-slate-500'}`} />
+              {workerOnline === true ? 'API Worker Online' : workerOnline === false ? 'API Worker Offline' : 'Checking API…'}
             </span>
           </div>
         </header>
 
         {/* View Router */}
-        <div className="flex-1 p-8">
+        <div className="flex-1 p-4 md:p-8">
           {activeTab === 'dashboard' && (
             <DashboardView
               credentials={credentials}
+              platformProviders={platformProviders}
               onNavigate={setActiveTab}
+              hasConnectedProvider={credentials.length > 0 || platformProviders.length > 0}
             />
           )}
           {activeTab === 'workspace' && (
             <WorkspaceView
               credentials={credentials}
               supportedProviders={supportedProviders}
-              onNavigateToProviders={() => setActiveTab('providers')}
+              platformProviders={platformProviders}
+              onNavigateToProviders={() => setActiveTab('settings')}
             />
           )}
           {activeTab === 'compare' && (
             <CompareView
               credentials={credentials}
-              onNavigateToProviders={() => setActiveTab('providers')}
-            />
-          )}
-          {activeTab === 'providers' && (
-            <ProvidersView
-              credentials={credentials}
-              supportedProviders={supportedProviders}
-              onRefresh={loadGlobalData}
+              onNavigateToProviders={() => setActiveTab('settings')}
             />
           )}
           {activeTab === 'usage' && <UsageView />}
           {activeTab === 'memory' && <MemoryCenterView />}
+          {activeTab === 'projects' && <ProjectsView />}
+          {activeTab === 'settings' && <SettingsView credentials={credentials} supportedProviders={supportedProviders} onRefresh={loadGlobalData} />}
+          {activeTab === 'graph' && <KnowledgeGraphView />}
+          {activeTab === 'feedback' && <FeedbackView />}
+          {activeTab === 'evolution' && <EvolutionView />}
+          {activeTab === 'admin' && isAdmin && <AdminView onRefresh={loadGlobalData} />}
           {activeTab !== 'dashboard' &&
             activeTab !== 'workspace' &&
             activeTab !== 'compare' &&
             activeTab !== 'providers' &&
             activeTab !== 'usage' &&
-            activeTab !== 'memory' && (
+            activeTab !== 'memory' &&
+            activeTab !== 'projects' &&
+            activeTab !== 'settings' &&
+            activeTab !== 'graph' &&
+            activeTab !== 'feedback' &&
+            activeTab !== 'evolution' &&
+            activeTab !== 'admin' ? (
               <div className="max-w-4xl mx-auto py-12 text-center space-y-4">
                 <div className="h-12 w-12 rounded-2xl bg-lavender-500/10 border border-lavender-500/20 text-lavender-400 mx-auto flex items-center justify-center">
                   <Layers className="h-6 w-6" />
@@ -382,11 +337,413 @@ export default function App() {
                   Module framework initialized. Complete Milestone 3 unified BYOK, streaming workspace, and model comparison active.
                 </p>
               </div>
-            )}
+            ) : null}
         </div>
       </main>
     </div>
   );
+}
+
+function LandingPage({
+  authMode,
+  setAuthMode,
+  authName,
+  setAuthName,
+  authEmail,
+  setAuthEmail,
+  authPassword,
+  setAuthPassword,
+  authError,
+  authSubmitting,
+  workerOnline,
+  onSubmit,
+}: {
+  authMode: 'login' | 'register';
+  setAuthMode: (mode: 'login' | 'register') => void;
+  authName: string;
+  setAuthName: (value: string) => void;
+  authEmail: string;
+  setAuthEmail: (value: string) => void;
+  authPassword: string;
+  setAuthPassword: (value: string) => void;
+  authError: string | null;
+  authSubmitting: boolean;
+  workerOnline: boolean | null;
+  onSubmit: (event: React.FormEvent) => void;
+}) {
+  const scrollToAccess = (mode: 'login' | 'register') => {
+    setAuthMode(mode);
+    document.getElementById('access')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  const features = [
+    { icon: Layers, title: 'Choose your model', text: 'Work across Gemini, OpenAI, Claude, Grok, Mistral, and OpenRouter from one workspace.' },
+    { icon: Brain, title: 'Context that stays yours', text: 'Review and approve useful memories so your context can follow you between models.' },
+    { icon: FolderKanban, title: 'Project-aware chats', text: 'Keep conversations, goals, and relevant knowledge organized by project.' },
+    { icon: Share2, title: 'Connected knowledge', text: 'Build a personal knowledge graph from the concepts and relationships you save.' },
+    { icon: ThumbsUp, title: 'Correct and refine', text: 'Give feedback and suggest corrections; review memory candidates before approval.' },
+    { icon: ShieldCheck, title: 'Privacy controls', text: 'Choose whether approved memories enter chat context, and export the memory data you keep.' },
+  ];
+
+  return (
+    <div className="landing-shell min-h-screen text-slate-100 selection:bg-violet-500 selection:text-white">
+      <header className="landing-header sticky top-0 z-30 border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto h-[72px] px-5 md:px-8 flex items-center justify-between">
+          <a href="#top" className="flex items-center gap-3"><span className="landing-logo"><Brain className="h-5 w-5" /></span><span><span className="block text-sm font-semibold text-white">EvolveAI</span><span className="block text-[9px] tracking-[0.18em] uppercase text-slate-500 mt-0.5">Personal intelligence</span></span></a>
+          <nav className="hidden md:flex items-center gap-7 text-xs text-slate-400"><a className="hover:text-white transition" href="#features">Features</a><a className="hover:text-white transition" href="#how-it-works">How it works</a><a className="hover:text-white transition" href="#keys">Model access</a></nav>
+          <div className="flex items-center gap-2"><button onClick={() => scrollToAccess('login')} className="px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white">Sign in</button></div>
+        </div>
+      </header>
+
+      <main id="top">
+        <section className="landing-hero relative overflow-hidden">
+          <div className="landing-glow landing-glow-one" /><div className="landing-glow landing-glow-two" />
+          <div className="relative max-w-7xl mx-auto px-5 md:px-8 pt-14 md:pt-20 pb-16 md:pb-24 grid lg:grid-cols-[1.1fr_.9fr] gap-12 lg:gap-16 items-center">
+            <div className="relative z-10 max-w-2xl">
+              <div className="landing-eyebrow"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> YOUR AI, WITH CONTEXT THAT TRAVELS</div>
+              <h1 className="mt-6 text-[2.8rem] sm:text-6xl xl:text-7xl leading-[.99] tracking-[-.055em] font-semibold text-white">One workspace.<br/><span className="hero-gradient-text">Your intelligence.</span></h1>
+              <p className="mt-6 max-w-xl text-sm md:text-base leading-7 text-slate-400">Bring the models you trust. Keep your projects, memories, and decisions in a private layer you control.</p>
+              <div className="mt-8 flex flex-wrap gap-3"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Use the chatbot <MessageSquare className="h-4 w-4" /></button><a href="#features" className="secondary-action !px-5 !py-3">Explore the features <ChevronRight className="h-4 w-4" /></a></div>
+              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] text-slate-500"><span className="flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-emerald-400"/>Private by design</span><span className="flex items-center gap-1.5"><KeyRound className="h-3.5 w-3.5 text-violet-300"/>Bring your own key</span><span className="flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-sky-300"/>Model independent</span></div>
+            </div>
+
+            <div className="relative z-10" id="access">
+              <div className="landing-auth-card rounded-[26px] p-6 md:p-7">
+                <div className="flex items-start justify-between gap-3"><div><div className="text-[10px] font-semibold tracking-[.18em] uppercase text-violet-200">Get started</div><h2 className="mt-2 text-xl font-semibold text-white">{authMode === 'login' ? 'Welcome back' : 'Create your workspace'}</h2><p className="mt-1 text-xs text-slate-500">Your account keeps your projects and memories private.</p></div><span className={`service-indicator ${workerOnline === true ? 'service-up' : workerOnline === false ? 'service-down' : ''}`}><span className="h-1.5 w-1.5 rounded-full bg-current"/>{workerOnline === true ? 'Ready' : workerOnline === false ? 'Offline' : 'Checking'}</span></div>
+                {authMode === 'register' && <div className="mt-5 flex items-center gap-2 rounded-xl border border-violet-300/10 bg-violet-300/[0.04] p-1"><button onClick={() => setAuthMode('login')} className="rounded-lg px-3 py-2 text-xs font-medium text-slate-400 hover:text-white">Back to sign in</button><span className="text-xs text-violet-200">Create an account to use the chatbot</span></div>}
+                {authError && <div className="mt-4 p-3 rounded-xl bg-rose-500/[0.07] border border-rose-500/20 text-rose-200 text-xs flex items-center gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>{authError}</span></div>}
+                <form onSubmit={onSubmit} className="mt-5 space-y-3.5">
+                  {authMode === 'register' && <div><label className="landing-label">Name</label><input type="text" required value={authName} onChange={(event) => setAuthName(event.target.value)} placeholder="Your name" className="landing-input"/></div>}
+                  <div><label className="landing-label">Email address</label><input type="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" className="landing-input"/></div>
+                  <div><label className="landing-label">Password <span className="text-slate-600">· at least 12 characters</span></label><input type="password" required minLength={12} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="Create a secure password" className="landing-input"/></div>
+                  <button type="submit" disabled={authSubmitting} className="primary-action w-full !py-3 disabled:opacity-50">{authSubmitting ? <><RefreshCw className="h-4 w-4 animate-spin"/>Please wait…</> : authMode === 'login' ? 'Sign in to EvolveAI' : 'Create your account'} <ArrowUpRight className="h-4 w-4"/></button>
+                </form>
+                <p className="mt-4 text-center text-[10px] leading-5 text-slate-500">You control your provider keys. Provider usage may incur charges on your account.</p>
+              </div>
+              <div className="absolute -z-10 -inset-4 rounded-[34px] border border-violet-300/[0.07]" />
+            </div>
+          </div>
+        </section>
+
+        <section className="provider-ribbon border-y border-white/[0.055]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-5 flex flex-wrap items-center justify-center md:justify-between gap-x-8 gap-y-3"><span className="text-[9px] tracking-[.2em] uppercase text-slate-600">One place for your models</span>{['Gemini','OpenAI','Claude','Grok','Mistral','OpenRouter'].map((name) => <span key={name} className="text-xs font-medium text-slate-400">{name}</span>)}</div></section>
+
+        <section id="features" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-28">
+          <div className="max-w-2xl"><div className="eyebrow"><Sparkles className="h-3.5 w-3.5"/> BUILT AROUND YOUR WORK</div><h2 className="mt-3 text-3xl md:text-4xl tracking-[-.04em] font-semibold text-white">More than a chat window.</h2><p className="mt-4 text-sm leading-6 text-slate-400">EvolveAI connects conversations to the projects and knowledge you choose to keep.</p></div>
+          <div className="mt-10 grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{features.map(({ icon: Icon, title, text }, index) => <article key={title} className="landing-feature-card"><div className="flex items-start justify-between"><span className="feature-icon"><Icon className="h-[18px] w-[18px]"/></span><span className="text-[10px] tracking-[.16em] text-slate-700">0{index + 1}</span></div><h3 className="mt-5 text-sm font-semibold text-slate-100">{title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{text}</p></article>)}</div>
+        </section>
+
+        <section id="how-it-works" className="landing-process border-y border-white/[0.055]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-16 md:py-20"><div className="eyebrow"><Zap className="h-3.5 w-3.5"/> A SIMPLE START</div><div className="mt-7 grid md:grid-cols-3 gap-7">{[{n:'01',t:'Connect a model',d:'Use a key you own. EvolveAI encrypts it and keeps it on the server.'},{n:'02',t:'Bring your work together',d:'Create projects and keep related conversations and goals organized.'},{n:'03',t:'Build context with control',d:'Review memory candidates, choose what to keep, and control when memories are used.'}].map((item) => <div key={item.n} className="flex gap-4"><span className="process-number">{item.n}</span><div><h3 className="text-sm font-medium text-white">{item.t}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{item.d}</p></div></div>)}</div></div></section>
+
+        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24"><div className="grid lg:grid-cols-2 gap-5"><article className="access-card access-card-byo rounded-2xl p-6 md:p-8"><div className="feature-icon"><KeyRound className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Available now</p><h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2><p className="mt-3 text-sm leading-6 text-slate-400">Connect your own supported provider key and use it for your requests. Your provider may charge your account directly.</p></article><article className="access-card access-card-platform rounded-2xl p-6 md:p-8"><div className="feature-icon"><Sparkles className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Owner-funded access</p><h2 className="mt-2 text-xl font-semibold text-white">Use EvolveAI provider access</h2><p className="mt-3 text-sm leading-6 text-slate-400">When the owner enables a provider, you can chat without adding your own key. Requests use the owner’s provider account and are subject to that provider’s pricing and limits. Your BYOK key takes priority when connected.</p></article></div><div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Use the chatbot <ArrowUpRight className="h-4 w-4"/></button></div></section>
+      </main>
+
+      <footer className="border-t border-white/[0.06]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-slate-600"><span>© {new Date().getFullYear()} EvolveAI · Your models. Your context.</span><span className="flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400"/>Your memories stay under your control.</span></div></footer>
+    </div>
+  );
+}
+
+function ProjectsView() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: '', description: '', goals: '', techStack: '' });
+
+  const loadProjects = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setProjects(await ProjectsApi.list());
+    } catch (err: any) {
+      setError(err.message || 'Could not load projects.');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { void loadProjects(); }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setForm({ name: '', description: '', goals: '', techStack: '' });
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form.name.trim() || saving) return;
+    setSaving(true);
+    setError('');
+    const result = editingId
+      ? await ProjectsApi.update(editingId, form)
+      : await ProjectsApi.create(form);
+    setSaving(false);
+    if (!result.success) {
+      setError(result.error?.message || 'Could not save this project.');
+      return;
+    }
+    resetForm();
+    await loadProjects();
+  };
+
+  const handleDelete = async (project: Project) => {
+    if (!window.confirm(`Delete “${project.name}”? Its project association will be removed from conversations and memories.`)) return;
+    const result = await ProjectsApi.delete(project.id);
+    if (!result.success) {
+      setError(result.error?.message || 'Could not delete this project.');
+      return;
+    }
+    if (editingId === project.id) resetForm();
+    await loadProjects();
+  };
+
+  const beginEdit = (project: Project) => {
+    setEditingId(project.id);
+    setForm({ name: project.name, description: project.description || '', goals: project.goals || '', techStack: project.techStack || '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const inputClass = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-lavender-500';
+  return (
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-slate-100">Project workspaces</h2>
+        <p className="mt-1 text-sm text-slate-400">Keep goals and technical context together. Project details can inform conversations started in that project.</p>
+      </div>
+      <form onSubmit={handleSubmit} className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-3">
+        <h3 className="font-semibold text-slate-200">{editingId ? 'Edit project' : 'Create a project'}</h3>
+        <input className={inputClass} required maxLength={100} placeholder="Project name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <textarea className={inputClass} rows={2} maxLength={2000} placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <textarea className={inputClass} rows={2} maxLength={2000} placeholder="Goals" value={form.goals} onChange={(e) => setForm({ ...form, goals: e.target.value })} />
+          <textarea className={inputClass} rows={2} maxLength={1000} placeholder="Technologies or tools" value={form.techStack} onChange={(e) => setForm({ ...form, techStack: e.target.value })} />
+        </div>
+        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+        <div className="flex gap-2">
+          <button disabled={saving} className="px-4 py-2 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create project'}</button>
+          {editingId && <button type="button" onClick={resetForm} className="px-4 py-2 rounded-lg bg-slate-800 text-sm text-slate-200">Cancel</button>}
+        </div>
+      </form>
+      {loading ? <p className="text-sm text-slate-400">Loading projects…</p> : projects.length === 0 ? (
+        <div className="p-8 rounded-2xl border border-dashed border-slate-700 text-center text-sm text-slate-400">No projects yet. Create one to organize goals and context.</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {projects.map((project) => <article key={project.id} className="p-5 rounded-xl border border-slate-800 bg-slate-900/50 space-y-3">
+            <div><h3 className="font-semibold text-slate-100">{project.name}</h3><p className="mt-1 text-sm text-slate-400 whitespace-pre-wrap">{project.description || 'No description yet.'}</p></div>
+            {project.goals && <p className="text-sm text-slate-300"><span className="text-slate-500">Goals: </span>{project.goals}</p>}
+            {project.techStack && <p className="text-sm text-slate-300"><span className="text-slate-500">Tools: </span>{project.techStack}</p>}
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => beginEdit(project)} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Edit</button>
+              <button onClick={() => void handleDelete(project)} className="px-3 py-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900/50 text-xs text-rose-300">Delete</button>
+            </div>
+          </article>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsView({
+  credentials,
+  supportedProviders,
+  onRefresh,
+}: {
+  credentials: ProviderCredentialPublic[];
+  supportedProviders: ProviderMetadata[];
+  onRefresh: () => Promise<void>;
+}) {
+  const [settings, setSettings] = useState({ autoMemoryExtract: true, memoryInjectionEnabled: true });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    PreferencesApi.get().then(setSettings).catch((err: Error) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+
+  const savePreferences = async () => {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const res = await PreferencesApi.update(settings);
+    setSaving(false);
+    if (!res.success) {
+      setError(res.error?.message || 'Could not save privacy settings.');
+      return;
+    }
+    setNotice('Privacy settings saved.');
+  };
+
+  const downloadExport = async () => {
+    setExporting(true);
+    setError('');
+    setNotice('');
+    try {
+      const data = await MemoryApi.export();
+      if (!data) throw new Error('Could not create your memory export.');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `evolveai-memory-export-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice('Memory export downloaded. It includes memories and retrieval logs, not conversation transcripts.');
+    } catch (err: any) {
+      setError(err.message || 'Could not download your memory export.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const toggleClass = 'h-4 w-4 accent-lavender-500';
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <section className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60">
+        <ProvidersView credentials={credentials} supportedProviders={supportedProviders} onRefresh={onRefresh} />
+      </section>
+      <div>
+        <h2 className="text-xl font-bold text-slate-100">Privacy and data</h2>
+        <p className="mt-1 text-sm text-slate-400">Control how your saved memories are used and export the memory data EvolveAI holds.</p>
+      </div>
+      <section className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-5">
+        <h3 className="font-semibold text-slate-200">Memory controls</h3>
+        {loading ? <p className="text-sm text-slate-400">Loading preferences…</p> : <>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input className={toggleClass} type="checkbox" checked={settings.memoryInjectionEnabled} onChange={(e) => setSettings({ ...settings, memoryInjectionEnabled: e.target.checked })} />
+            <span><span className="block text-sm font-medium text-slate-200">Use approved memories in chat context</span><span className="block mt-1 text-xs text-slate-400">When enabled, relevant approved memories may be sent to the provider you choose for a chat request.</span></span>
+          </label>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input className={toggleClass} type="checkbox" checked={settings.autoMemoryExtract} onChange={(e) => setSettings({ ...settings, autoMemoryExtract: e.target.checked })} />
+            <span><span className="block text-sm font-medium text-slate-200">Allow memory extraction</span><span className="block mt-1 text-xs text-slate-400">Extraction is user-triggered. When enabled, you can ask EvolveAI to create memory candidates from a conversation; a provider call may use your connected key.</span></span>
+          </label>
+          <button onClick={() => void savePreferences()} disabled={saving} className="px-4 py-2 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Save preferences'}</button>
+        </>}
+      </section>
+      <section className="p-5 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-3">
+        <h3 className="font-semibold text-slate-200">Export your memory data</h3>
+        <p className="text-sm text-slate-400">Downloads a JSON file with your memories, memory retrieval logs, and memory graph entries. This does not export conversations or provider credentials.</p>
+        <button onClick={() => void downloadExport()} disabled={exporting} className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200 disabled:opacity-50">{exporting ? 'Preparing export…' : 'Download memory export'}</button>
+      </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
+    </div>
+  );
+}
+
+function KnowledgeGraphView() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState('');
+  const [entities, setEntities] = useState<KnowledgeEntity[]>([]);
+  const [relations, setRelations] = useState<KnowledgeRelation[]>([]);
+  const [name, setName] = useState('');
+  const [entityType, setEntityType] = useState('concept');
+  const [description, setDescription] = useState('');
+  const [sourceId, setSourceId] = useState('');
+  const [targetId, setTargetId] = useState('');
+  const [relationType, setRelationType] = useState('RELATESTO');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadGraph = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const graph = await GraphApi.getGraph(projectId || undefined);
+      setEntities(graph.entities);
+      setRelations(graph.relations);
+    } catch (err: any) {
+      setError(err.message || 'Could not load the knowledge graph.');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { ProjectsApi.list().then(setProjects).catch(() => setProjects([])); }, []);
+  useEffect(() => { void loadGraph(); }, [projectId]);
+
+  const addEntity = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const result = await GraphApi.createEntity({ name, entityType, description: description || undefined, projectId: projectId || undefined });
+    if (!result.success) { setError(result.error?.message || 'Could not add this graph item.'); return; }
+    setName(''); setDescription(''); await loadGraph();
+  };
+
+  const addRelation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const result = await GraphApi.createRelation({ sourceEntityId: sourceId, targetEntityId: targetId, relationType });
+    if (!result.success) { setError(result.error?.message || 'Could not add this relationship.'); return; }
+    await loadGraph();
+  };
+
+  const deleteEntity = async (entity: KnowledgeEntity) => {
+    if (!window.confirm(`Remove “${entity.name}” and its relationships from your graph?`)) return;
+    const result = await GraphApi.deleteEntity(entity.id);
+    if (!result.success) { setError(result.error?.message || 'Could not remove this graph item.'); return; }
+    await loadGraph();
+  };
+
+  const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200';
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-xl font-bold text-slate-100">Knowledge graph</h2><p className="mt-1 text-sm text-slate-400">Create and connect concepts, skills, goals, projects, and decisions you want to organize.</p></div>
+        <label className="text-xs text-slate-400">Project scope<select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${field} mt-1`}><option value="">All your knowledge</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <form onSubmit={addEntity} className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-3">
+          <h3 className="font-semibold text-slate-200">Add a knowledge item</h3>
+          <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={field} placeholder="Name" />
+          <div className="grid grid-cols-2 gap-2"><select value={entityType} onChange={(e) => setEntityType(e.target.value)} className={field}>{['concept', 'technology', 'skill', 'goal', 'decision', 'project'].map((t) => <option key={t} value={t}>{t}</option>)}</select><input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} className={field} placeholder="Short description" /></div>
+          <button className="px-3 py-2 rounded-lg bg-lavender-600 text-sm font-semibold">Add item</button>
+        </form>
+        <form onSubmit={addRelation} className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-3">
+          <h3 className="font-semibold text-slate-200">Connect two items</h3>
+          <select required value={sourceId} onChange={(e) => setSourceId(e.target.value)} className={field}><option value="">From…</option>{entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+          <div className="grid grid-cols-2 gap-2"><select required value={relationType} onChange={(e) => setRelationType(e.target.value)} className={field}>{['RELATESTO', 'USER_WORKS_ON_PROJECT', 'PROJECT_USES_TECHNOLOGY', 'USER_HAS_SKILL', 'USER_HAS_GOAL', 'DECISION_AFFECTS_PROJECT'].map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ').toLowerCase()}</option>)}</select><select required value={targetId} onChange={(e) => setTargetId(e.target.value)} className={field}><option value="">To…</option>{entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+          <button disabled={entities.length < 2} className="px-3 py-2 rounded-lg bg-slate-800 text-sm font-semibold disabled:opacity-50">Connect items</button>
+        </form>
+      </div>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {loading ? <p className="text-sm text-slate-400">Loading graph…</p> : <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="p-5 rounded-xl border border-slate-800 bg-slate-900/40"><h3 className="mb-3 font-semibold text-slate-200">Items ({entities.length})</h3>{entities.length ? <ul className="space-y-2">{entities.map((e) => <li key={e.id} className="flex items-start justify-between gap-3 border-b border-slate-800 pb-2"><span><b className="text-sm text-slate-200">{e.name}</b><span className="ml-2 text-[10px] uppercase text-lavender-300">{e.entityType}</span>{e.description && <span className="block text-xs text-slate-400">{e.description}</span>}</span><button onClick={() => void deleteEntity(e)} className="text-xs text-rose-300">Remove</button></li>)}</ul> : <p className="text-sm text-slate-500">No knowledge items in this scope yet.</p>}</section>
+        <section className="p-5 rounded-xl border border-slate-800 bg-slate-900/40"><h3 className="mb-3 font-semibold text-slate-200">Relationships ({relations.length})</h3>{relations.length ? <ul className="space-y-2">{relations.map((r) => <li key={r.id} className="text-sm text-slate-300">{entities.find((e) => e.id === r.sourceEntityId)?.name || 'Item'} <span className="text-lavender-300">{r.relationType.toLowerCase().replace(/_/g, ' ')}</span> {entities.find((e) => e.id === r.targetEntityId)?.name || 'Item'}</li>)}</ul> : <p className="text-sm text-slate-500">No relationships in this scope yet.</p>}</section>
+      </div>}
+    </div>
+  );
+}
+
+function FeedbackView() {
+  const [items, setItems] = useState<FeedbackRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    FeedbackApi.list().then(setItems).catch((err: Error) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+  return <div className="max-w-5xl mx-auto space-y-5"><div><h2 className="text-xl font-bold text-slate-100">Feedback history</h2><p className="mt-1 text-sm text-slate-400">Your response ratings and corrections are stored with the related conversation. Corrections create reviewable memory candidates.</p></div>
+    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+    {loading ? <p className="text-sm text-slate-400">Loading feedback…</p> : items.length === 0 ? <p className="rounded-xl border border-dashed border-slate-700 p-8 text-center text-sm text-slate-400">No feedback yet. Rate an assistant response in the AI Workspace to start a record.</p> : <div className="space-y-3">{items.map((item) => <article key={item.id} className="p-4 rounded-xl border border-slate-800 bg-slate-900/50"><div className="flex justify-between gap-3"><div className="text-sm font-medium text-slate-200">{item.feedbackType.replace(/_/g, ' ')} · rating {item.rating}/5</div><time className="text-xs text-slate-500">{new Date(item.createdAt).toLocaleString()}</time></div>{item.correctionText && <p className="mt-2 text-sm text-slate-300">Correction: {item.correctionText}</p>}<p className="mt-2 text-xs text-slate-500">Status: {item.status.replace(/_/g, ' ')}{item.model ? ` · ${item.model}` : ''}</p></article>)}</div>}
+  </div>;
+}
+
+function EvolutionView() {
+  const [stats, setStats] = useState<any>(null);
+  const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    Promise.all([MemoryApi.getStats(), FeedbackApi.list()]).then(([memoryStats, records]) => {
+      setStats(memoryStats); setFeedback(records);
+    }).catch((err: Error) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+  const positive = feedback.filter((item) => item.feedbackType === 'useful').length;
+  const negative = feedback.filter((item) => item.feedbackType !== 'useful').length;
+  return <div className="max-w-5xl mx-auto space-y-6"><div><h2 className="text-xl font-bold text-slate-100">Personalization activity</h2><p className="mt-1 text-sm text-slate-400">These counts come from your saved records. EvolveAI adapts retrieved context; it does not fine-tune the underlying models.</p></div>
+    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+    {loading ? <p className="text-sm text-slate-400">Loading activity…</p> : <>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Saved memories', stats?.total ?? 0], ['Approved or active', stats?.active ?? 0], ['Needs review', stats?.candidates ?? 0], ['Memory retrievals', stats?.totalRetrievals ?? 0], ['Corrections', stats?.totalCorrections ?? 0], ['Useful ratings', positive], ['Other ratings', negative]].map(([label, value]) => <div key={label} className="p-4 rounded-xl border border-slate-800 bg-slate-900/50"><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-2xl font-bold text-slate-100">{value}</p></div>)}</div>
+      <p className="text-xs text-slate-500">Ratings are recorded for review. They do not automatically modify or approve memories. You can manage candidates in Memory Center.</p>
+    </>}
+  </div>;
 }
 
 // -------------------------------------------------------------
@@ -394,88 +751,192 @@ export default function App() {
 // -------------------------------------------------------------
 function DashboardView({
   credentials,
+  platformProviders,
   onNavigate,
+  hasConnectedProvider,
 }: {
   credentials: ProviderCredentialPublic[];
+  platformProviders: PlatformProvider[];
   onNavigate: (tab: ActiveTab) => void;
+  hasConnectedProvider: boolean;
 }) {
+  const [memoryStats, setMemoryStats] = useState<any>(null);
+  const [projectCount, setProjectCount] = useState<number | null>(null);
+  const availableProviderCount = new Set([...credentials.map((credential) => credential.providerType), ...platformProviders.map((provider) => provider.providerType)]).size;
+  useEffect(() => {
+    MemoryApi.getStats().then(setMemoryStats).catch(() => setMemoryStats(null));
+    ProjectsApi.list().then((projects) => setProjectCount(projects.length)).catch(() => setProjectCount(null));
+  }, []);
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
-      <div className="relative overflow-hidden rounded-2xl border border-lavender-500/20 bg-gradient-to-b from-slate-900 to-slate-950 p-8">
-        <div className="relative z-10 space-y-3 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-lavender-500/10 text-lavender-300 border border-lavender-500/30">
-            <Sparkles className="h-3.5 w-3.5" />
-            V1.0 Milestone 3 Complete
+    <div className="max-w-7xl mx-auto space-y-7">
+      <div className="welcome-hero relative overflow-hidden rounded-[28px] border border-white/[0.09] p-7 md:p-10 lg:p-12">
+        <div className="hero-orb hero-orb-one" /><div className="hero-orb hero-orb-two" />
+        <div className="relative z-10 grid lg:grid-cols-[1fr_310px] gap-10 items-center">
+          <div className="space-y-5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-medium bg-violet-300/[0.09] text-violet-200 border border-violet-200/[0.15]">
+              <Sparkles className="h-3.5 w-3.5" /> A calmer home for your AI work
+            </div>
+            <h2 className="text-[2.2rem] md:text-5xl font-semibold tracking-[-0.045em] leading-[1.06] text-white">
+              Your ideas, context, <span className="hero-gradient-text">and AI.</span>
+            </h2>
+            <p className="text-slate-400 text-sm md:text-base leading-7 max-w-xl">
+              Keep projects and useful context together while choosing the model that fits the work.
+            </p>
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              {hasConnectedProvider ? (
+                <button onClick={() => onNavigate('workspace')} className="primary-action"><MessageSquare className="h-4 w-4" /> Start a conversation <ArrowUpRight className="h-4 w-4" /></button>
+              ) : (
+                <button onClick={() => onNavigate('settings')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>
+              )}
+              <button onClick={() => onNavigate('projects')} className="secondary-action"><FolderKanban className="h-4 w-4" /> Explore projects</button>
+            </div>
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1"><LockKeyhole className="h-3.5 w-3.5 text-emerald-400" /> Your provider key is encrypted before storage. Usage may be billed by your provider.</p>
           </div>
-          <h2 className="text-3xl font-extrabold tracking-tight text-white">
-            Bring your own model. Build your own intelligence.
-          </h2>
-          <p className="text-slate-400 text-sm leading-relaxed">
-            EvolveAI preserves your private memory, project decisions, and knowledge relations across Google Gemini, OpenAI, Claude, Grok, Mistral, and OpenRouter without vendor lock-in.
-          </p>
-          <div className="pt-2 flex items-center gap-3">
-            <button
-              onClick={() => onNavigate('workspace')}
-              className="px-4 py-2 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-white text-sm font-semibold transition-all shadow-md shadow-lavender-600/30 flex items-center gap-2"
-            >
-              <MessageSquare className="h-4 w-4" />
-              Open AI Workspace
-            </button>
-            <button
-              onClick={() => onNavigate('compare')}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition-all border border-slate-700 flex items-center gap-2"
-            >
-              <Columns2 className="h-4 w-4" />
-              Model Comparison
-            </button>
-            <button
-              onClick={() => onNavigate('providers')}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition-all border border-slate-700 flex items-center gap-2"
-            >
-              <KeyRound className="h-4 w-4" />
-              Manage BYOK ({credentials.length})
-            </button>
+          <div className="setup-card hidden lg:block">
+            <div className="flex items-center justify-between mb-5"><span className="text-xs font-medium text-slate-300">Your setup</span><span className="text-[10px] text-slate-500">{hasConnectedProvider ? 'READY' : '1 MIN'}</span></div>
+            <div className="space-y-4">
+              <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-done' : 'step-current'}`}>{hasConnectedProvider ? '✓' : '1'}</span><div><span className="block text-xs text-slate-200">Connect a model</span><span className="block mt-1 text-[10px] text-slate-500">Use your own provider key</span></div></div>
+              <div className="setup-line" />
+              <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-current' : ''}`}>2</span><div><span className="block text-xs text-slate-200">Start a workspace</span><span className="block mt-1 text-[10px] text-slate-500">Keep chats with your projects</span></div></div>
+            </div>
+            <button onClick={() => onNavigate(hasConnectedProvider ? 'workspace' : 'settings')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasConnectedProvider ? 'Continue to workspace' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="metric-card space-y-3">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium uppercase tracking-wider">Active Providers</span>
-            <Zap className="h-4 w-4 text-lavender-400" />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Model connections</span>
+            <Zap className="h-4 w-4 text-violet-300" />
           </div>
-          <div className="text-2xl font-bold text-white">{credentials.length} Connected</div>
-          <p className="text-[12px] text-slate-500">Encrypted with AES-256-GCM</p>
+          <div className="text-2xl font-semibold tracking-tight text-white">{availableProviderCount}<span className="text-sm font-normal text-slate-400 ml-2">available</span></div>
+          {platformProviders.length > 0 && <p className="text-[10px] text-slate-500">Includes owner-funded provider access.</p>}
+          <button onClick={() => onNavigate('settings')} className="metric-link">Manage keys <ArrowUpRight className="h-3 w-3" /></button>
         </div>
 
-        <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2">
+        <div className="metric-card space-y-3">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium uppercase tracking-wider">Saved Memories</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Saved memories</span>
             <Brain className="h-4 w-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-white">0 Approved</div>
-          <p className="text-[12px] text-slate-500">12 Structured Categories</p>
+          <div className="text-2xl font-semibold tracking-tight text-white">{memoryStats ? memoryStats.active : '—'}<span className="text-sm font-normal text-slate-400 ml-2">active</span></div>
+          <button onClick={() => onNavigate('memory')} className="metric-link">{memoryStats ? `${memoryStats.candidates} to review` : 'Open memory center'} <ArrowUpRight className="h-3 w-3" /></button>
         </div>
 
-        <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2">
+        <div className="metric-card space-y-3">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium uppercase tracking-wider">Projects</span>
-            <FolderKanban className="h-4 w-4 text-blue-400" />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Projects</span>
+            <FolderKanban className="h-4 w-4 text-sky-300" />
           </div>
-          <div className="text-2xl font-bold text-white">0 Workspaces</div>
-          <p className="text-[12px] text-slate-500">Strict Context Isolation</p>
+          <div className="text-2xl font-semibold tracking-tight text-white">{projectCount === null ? '—' : projectCount}<span className="text-sm font-normal text-slate-400 ml-2">active</span></div>
+          <button onClick={() => onNavigate('projects')} className="metric-link">View projects <ArrowUpRight className="h-3 w-3" /></button>
         </div>
 
-        <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2">
+        <div className="metric-card space-y-3">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium uppercase tracking-wider">Database Storage</span>
-            <Database className="h-4 w-4 text-amber-400" />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Memory controls</span>
+            <ShieldCheck className="h-4 w-4 text-amber-300" />
           </div>
-          <div className="text-2xl font-bold text-white">D1 Free</div>
-          <p className="text-[12px] text-slate-500">5GB SQLite Tenant Bound</p>
+          <div className="text-2xl font-semibold tracking-tight text-white">Yours<span className="text-sm font-normal text-slate-400 ml-2">by design</span></div>
+          <button onClick={() => onNavigate('settings')} className="metric-link">Privacy settings <ArrowUpRight className="h-3 w-3" /></button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
+  const [overview, setOverview] = useState<{
+    totalUsers: number;
+    activeUsersLast15Minutes: number;
+    users: Array<{ id: string; email: string; name: string; created_at: string; last_seen_at: string | null; request_count: number; total_tokens: number }>;
+    hasMore: boolean;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [platformKeys, setPlatformKeys] = useState<Array<{ id: string; provider_type: ProviderType; label: string; masked_key: string; default_model: string; is_active: number }>>([]);
+  const [supported, setSupported] = useState<ProviderMetadata[]>([]);
+  const [showKeyForm, setShowKeyForm] = useState(false);
+  const [savingKey, setSavingKey] = useState(false);
+  const [keyError, setKeyError] = useState('');
+  const [keyForm, setKeyForm] = useState({ providerType: 'gemini' as ProviderType, label: '', apiKey: '', defaultModel: 'gemini-1.5-flash' });
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([AdminApi.getOverview(), AdminApi.getPlatformProviders(), ProvidersApi.getSupported()]).then(([overviewRes, keysRes, providers]) => {
+      if (!mounted) return;
+      if (overviewRes.success && overviewRes.data) setOverview(overviewRes.data);
+      else setError(overviewRes.error?.message || 'Could not load the admin overview.');
+      if (keysRes.success && keysRes.data) setPlatformKeys(keysRes.data);
+      setSupported(providers);
+    }).catch(() => { if (mounted) setError('Could not load admin data.'); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, []);
+
+  const chooseProvider = (providerType: ProviderType) => {
+    const provider = supported.find((item) => item.id === providerType);
+    setKeyForm({ providerType, label: `${provider?.name || providerType} Platform Key`, apiKey: '', defaultModel: provider?.defaultModel || '' });
+  };
+
+  const savePlatformKey = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setKeyError('');
+    setSavingKey(true);
+    const result = await AdminApi.savePlatformProvider(keyForm);
+    if (result.success) {
+      setKeyForm((form) => ({ ...form, apiKey: '' }));
+      setShowKeyForm(false);
+      const updated = await AdminApi.getPlatformProviders();
+      if (updated.success && updated.data) setPlatformKeys(updated.data);
+      await onRefresh();
+    } else setKeyError(result.error?.message || 'Could not save this provider key.');
+    setSavingKey(false);
+  };
+
+  const removePlatformKey = async (providerType: ProviderType) => {
+    if (!confirm(`Remove the shared ${providerType} key? Users will not be able to use that platform provider.`)) return;
+    const result = await AdminApi.deletePlatformProvider(providerType);
+    if (result.success) {
+      setPlatformKeys((keys) => keys.filter((key) => key.provider_type !== providerType));
+      await onRefresh();
+    }
+    else setKeyError(result.error?.message || 'Could not remove the provider key.');
+  };
+
+  const formatDate = (value: string | null) => value ? new Date(value.replace(' ', 'T') + (value.endsWith('Z') ? '' : 'Z')).toLocaleString() : 'No recent activity';
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-7">
+      <div className="page-heading"><div className="eyebrow"><ShieldCheck className="h-3.5 w-3.5" /> OWNER TOOLS</div><h2 className="mt-2 text-2xl md:text-3xl font-semibold tracking-tight text-white">Admin overview</h2><p className="mt-2 text-sm text-slate-400">Account activity and platform usage. Active means an authenticated request in the last 15 minutes.</p></div>
+      {error && <div className="p-4 rounded-xl border border-rose-400/15 bg-rose-400/[0.05] text-sm text-rose-200">{error}</div>}
+      {loading ? <div className="metric-card animate-pulse text-sm text-slate-400">Loading account information…</div> : overview && <>
+        <div className="grid sm:grid-cols-2 gap-4 max-w-2xl">
+          <div className="metric-card space-y-3"><div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Registered users</div><div className="text-3xl font-semibold text-white">{overview.totalUsers}</div></div>
+          <div className="metric-card space-y-3"><div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Active · 15 min</div><div className="text-3xl font-semibold text-emerald-300">{overview.activeUsersLast15Minutes}</div></div>
+        </div>
+        <section className="rounded-2xl border border-white/[0.075] bg-white/[0.02] overflow-hidden">
+          <div className="p-5 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Platform provider keys</h3><p className="mt-1 text-xs text-slate-500">Keys entered here are encrypted and shared server-side. Provider usage is billed to your account.</p></div><button onClick={() => { setKeyError(''); setShowKeyForm((visible) => !visible); }} className="secondary-action self-start"><Plus className="h-3.5 w-3.5" /> Add platform key</button></div>
+          <div className="p-5 space-y-4">
+            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-[11px] leading-5 text-amber-100/70">Enabled providers are available to all signed-in users who have not connected their own key for that provider. Requests use your provider account and have no EvolveAI token cap; provider pricing and provider-side limits still apply.</div>
+            {keyError && <div className="p-3 rounded-xl border border-rose-300/15 bg-rose-300/[0.04] text-xs text-rose-200">{keyError}</div>}
+            {platformKeys.length === 0 ? <p className="py-3 text-xs text-slate-500">No platform keys saved. Add a provider key here; it will remain masked after saving.</p> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{platformKeys.map((key) => <article key={key.id} className="provider-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className="provider-mark">{key.provider_type.slice(0,1).toUpperCase()}</span><div><h4 className="text-xs font-medium text-slate-200">{key.label}</h4><p className="text-[10px] text-slate-500 capitalize mt-1">{key.provider_type} · {key.default_model}</p></div></div><span className="text-[10px] font-mono text-slate-500">{key.masked_key}</span></div><button onClick={() => void removePlatformKey(key.provider_type)} className="mt-4 pt-3 border-t border-white/[0.06] w-full text-left text-[10px] text-rose-300/80 hover:text-rose-200">Remove key</button></article>)}</div>}
+            {showKeyForm && <form onSubmit={savePlatformKey} className="grid md:grid-cols-2 gap-4 rounded-xl border border-violet-300/15 bg-violet-300/[0.025] p-4">
+              <div><label className="block mb-1.5 text-[11px] font-medium text-slate-300">Provider</label><select value={keyForm.providerType} onChange={(event) => chooseProvider(event.target.value as ProviderType)} className="w-full rounded-lg border border-white/10 bg-[#090911] px-3 py-2.5 text-xs text-slate-100">{supported.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}</select></div>
+              <div><label className="block mb-1.5 text-[11px] font-medium text-slate-300">Default model</label><input required value={keyForm.defaultModel} onChange={(event) => setKeyForm({ ...keyForm, defaultModel: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#090911] px-3 py-2.5 text-xs text-slate-100" /></div>
+              <div className="md:col-span-2"><label className="block mb-1.5 text-[11px] font-medium text-slate-300">Provider API key</label><input required type="password" autoComplete="off" maxLength={512} value={keyForm.apiKey} onChange={(event) => setKeyForm({ ...keyForm, apiKey: event.target.value })} placeholder={`Paste the ${keyForm.providerType} key here`} className="w-full rounded-lg border border-white/10 bg-[#090911] px-3 py-3 text-xs font-mono text-slate-100" /><p className="mt-1.5 text-[10px] text-slate-500">The raw key is never returned by the API. Saving only stores the encrypted value and a mask.</p></div>
+              <div className="md:col-span-2 flex justify-end gap-2"><button type="button" onClick={() => { setShowKeyForm(false); setKeyForm((form) => ({ ...form, apiKey: '' })); }} className="secondary-action">Cancel</button><button type="submit" disabled={savingKey} className="primary-action disabled:opacity-50">{savingKey ? 'Encrypting…' : 'Save encrypted key'}</button></div>
+            </form>}
+          </div>
+        </section>
+        <section className="overflow-hidden rounded-2xl border border-white/[0.075] bg-white/[0.02]">
+          <div className="p-5 border-b border-white/[0.06] flex items-center justify-between"><div><h3 className="text-sm font-semibold text-white">People on your platform</h3><p className="text-xs text-slate-500 mt-1">Emails are visible only to configured platform administrators.</p></div><span className="connection-count">{overview.users.length} shown</span></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-[10px] uppercase tracking-wider text-slate-500 bg-white/[0.02]"><tr><th className="px-5 py-3 font-medium">User</th><th className="px-5 py-3 font-medium">Joined</th><th className="px-5 py-3 font-medium">Last active</th><th className="px-5 py-3 font-medium text-right">Requests</th><th className="px-5 py-3 font-medium text-right">Tokens</th></tr></thead><tbody className="divide-y divide-white/[0.05]">{overview.users.map((user) => <tr key={user.id} className="hover:bg-white/[0.025]"><td className="px-5 py-4"><span className="block text-slate-200 font-medium">{user.email}</span><span className="block text-slate-500 mt-1">{user.name}</span></td><td className="px-5 py-4 text-slate-400">{formatDate(user.created_at)}</td><td className="px-5 py-4 text-slate-400">{formatDate(user.last_seen_at)}</td><td className="px-5 py-4 text-right text-slate-300">{user.request_count}</td><td className="px-5 py-4 text-right text-slate-300">{Number(user.total_tokens).toLocaleString()}</td></tr>)}</tbody></table></div>
+          {overview.hasMore && <p className="px-5 py-3 border-t border-white/[0.06] text-xs text-slate-500">Showing the 100 most recently active accounts.</p>}
+          {overview.users.length === 0 && <p className="p-8 text-center text-sm text-slate-500">No accounts yet.</p>}
+        </section>
+      </>}
     </div>
   );
 }
@@ -486,10 +947,12 @@ function DashboardView({
 function WorkspaceView({
   credentials,
   supportedProviders,
+  platformProviders,
   onNavigateToProviders,
 }: {
   credentials: ProviderCredentialPublic[];
   supportedProviders: ProviderMetadata[];
+  platformProviders: PlatformProvider[];
   onNavigateToProviders: () => void;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -503,11 +966,18 @@ function WorkspaceView({
   const [selectedProvider, setSelectedProvider] = useState<ProviderType>('gemini');
   const [selectedModel, setSelectedModel] = useState<string>('gemini-1.5-flash');
   const [availableModels, setAvailableModels] = useState<ModelDescriptor[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [feedbackSent, setFeedbackSent] = useState<Set<string>>(new Set());
+  const [feedbackError, setFeedbackError] = useState('');
+  const [correctionMessageId, setCorrectionMessageId] = useState<string | null>(null);
+  const [correctionText, setCorrectionText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadConversations();
+    ProjectsApi.list().then(setProjects).catch(() => setProjects([]));
   }, []);
 
   useEffect(() => {
@@ -518,7 +988,7 @@ function WorkspaceView({
 
   useEffect(() => {
     loadModelsForProvider(selectedProvider);
-  }, [selectedProvider]);
+  }, [selectedProvider, platformProviders]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -538,15 +1008,19 @@ function WorkspaceView({
       setMessages(data.messages);
       setSelectedProvider(data.conversation.providerType);
       setSelectedModel(data.conversation.model);
+      setSelectedProjectId(data.conversation.projectId || '');
     }
   };
 
   const loadModelsForProvider = async (pType: ProviderType) => {
     const models = await ProvidersApi.getSupportedModels(pType);
-    setAvailableModels(models);
-    if (models.length > 0) {
-      const defaultM = models.find((m) => m.isDefault)?.id || models[0].id;
-      setSelectedModel(defaultM);
+    const platformModel = platformProviders.find((provider) => provider.providerType === pType)?.defaultModel;
+    const catalog = platformModel && !models.some((model) => model.id === platformModel)
+      ? [...models, { id: platformModel, name: platformModel, provider: pType, isDefault: true }]
+      : models;
+    setAvailableModels(catalog);
+    if (catalog.length > 0) {
+      setSelectedModel(platformModel || catalog.find((m) => m.isDefault)?.id || catalog[0].id);
     }
   };
 
@@ -555,6 +1029,7 @@ function WorkspaceView({
       title: 'New Conversation',
       providerType: selectedProvider,
       model: selectedModel,
+      projectId: selectedProjectId || null,
     });
     if (newConv) {
       setConversations([newConv, ...conversations]);
@@ -579,8 +1054,9 @@ function WorkspaceView({
 
     // Check if provider is connected
     const hasCred = credentials.some((c) => c.providerType === selectedProvider);
-    if (!hasCred) {
-      alert(`Please connect an API key for ${selectedProvider} in the AI Providers tab before chatting.`);
+    const hasPlatformProvider = platformProviders.some((provider) => provider.providerType === selectedProvider);
+    if (!hasCred && !hasPlatformProvider) {
+      alert(`Connect your ${selectedProvider} API key in Settings, or choose a provider enabled by the platform owner.`);
       return;
     }
 
@@ -590,6 +1066,7 @@ function WorkspaceView({
         title: inputPrompt.slice(0, 30) || 'New Conversation',
         providerType: selectedProvider,
         model: selectedModel,
+        projectId: selectedProjectId || null,
       });
       if (newConv) {
         setConversations([newConv, ...conversations]);
@@ -671,6 +1148,32 @@ function WorkspaceView({
       },
       controller.signal
     );
+    if (convId) await loadMessages(convId);
+  };
+
+  const submitMessageFeedback = async (message: Message, helpful: boolean, correction?: string) => {
+    if (!helpful && !correction) {
+      setCorrectionMessageId(message.id);
+      setCorrectionText('');
+      return;
+    }
+    setFeedbackError('');
+    const result = await FeedbackApi.submit({
+      messageId: message.id,
+      conversationId: message.conversationId,
+      providerType: message.providerType || selectedProvider,
+      model: message.model || selectedModel,
+      rating: helpful ? 5 : 1,
+      feedbackType: helpful ? 'useful' : 'custom_correction',
+      correctionText: correction,
+    });
+    if (!result.success) {
+      setFeedbackError(result.error?.message || 'Could not save feedback.');
+      return;
+    }
+      setFeedbackSent((current) => new Set(current).add(message.id));
+    setCorrectionMessageId(null);
+    setCorrectionText('');
   };
 
   const handleStopStream = () => {
@@ -735,6 +1238,13 @@ function WorkspaceView({
         {/* Model Bar */}
         <div className="h-14 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 bg-slate-950/40">
           <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-[11px] text-slate-400">
+              <span>Project for new chats</span>
+              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+                <option value="">Personal context</option>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+            </label>
             {/* Provider Select */}
             <select
               value={selectedProvider}
@@ -743,9 +1253,10 @@ function WorkspaceView({
             >
               {supportedProviders.map((p) => {
                 const isConnected = credentials.some((c) => c.providerType === p.id);
+                const isPlatformEnabled = platformProviders.some((provider) => provider.providerType === p.id);
                 return (
                   <option key={p.id} value={p.id}>
-                    {p.name} {isConnected ? '✓' : '(Not Connected)'}
+                    {p.name} {isConnected ? '· Your key' : isPlatformEnabled ? '· Included' : '(Not connected)'}
                   </option>
                 );
               })}
@@ -765,7 +1276,7 @@ function WorkspaceView({
             </select>
           </div>
 
-          {!credentials.some((c) => c.providerType === selectedProvider) && (
+          {!credentials.some((c) => c.providerType === selectedProvider) && !platformProviders.some((provider) => provider.providerType === selectedProvider) && (
             <button
               onClick={onNavigateToProviders}
               className="text-xs text-lavender-400 hover:text-lavender-300 flex items-center gap-1.5 font-medium"
@@ -790,18 +1301,35 @@ function WorkspaceView({
                   <Brain className="h-4 w-4" />
                 </div>
               )}
-
-              <div
-                className={`p-4 rounded-xl text-sm leading-relaxed whitespace-pre-wrap ${
-                  msg.role === 'user'
-                    ? 'bg-lavender-600 text-white rounded-br-none shadow-sm'
-                    : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-bl-none shadow-sm'
-                }`}
-              >
-                {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
+              <div className="max-w-[calc(100%-2.75rem)] space-y-2">
+                <div
+                  className={`p-4 rounded-xl text-sm leading-relaxed whitespace-pre-wrap ${
+                    msg.role === 'user'
+                      ? 'bg-lavender-600 text-white rounded-br-none shadow-sm'
+                      : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-bl-none shadow-sm'
+                  }`}
+                >
+                  {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
+                </div>
+                {msg.role === 'assistant' && msg.content && !isStreaming && (
+                  <div className="flex items-center gap-2 pl-1 text-[11px] text-slate-500">
+                    {feedbackSent.has(msg.id) ? <span className="text-emerald-400">Feedback saved</span> : <>
+                      <span>Was this response useful?</span>
+                      <button onClick={() => void submitMessageFeedback(msg, true)} className="hover:text-emerald-300">Yes</button>
+                      <button onClick={() => void submitMessageFeedback(msg, false)} className="hover:text-rose-300">No, suggest a correction</button>
+                    </>}
+                  </div>
+                )}
+                {msg.role === 'assistant' && correctionMessageId === msg.id && !feedbackSent.has(msg.id) && (
+                  <form onSubmit={(event) => { event.preventDefault(); void submitMessageFeedback(msg, false, correctionText.trim()); }} className="space-y-2">
+                    <textarea required maxLength={2000} value={correctionText} onChange={(event) => setCorrectionText(event.target.value)} placeholder="What should EvolveAI remember instead?" className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200" />
+                    <div className="flex gap-2"><button disabled={!correctionText.trim()} className="px-3 py-1.5 rounded-lg bg-lavender-700 text-xs text-white disabled:opacity-50">Save correction as a memory candidate</button><button type="button" onClick={() => setCorrectionMessageId(null)} className="text-xs text-slate-400">Cancel</button></div>
+                  </form>
+                )}
               </div>
             </div>
           ))}
+          {feedbackError && <p role="alert" className="text-xs text-rose-300">{feedbackError}</p>}
           <div ref={chatEndRef} />
         </div>
 
@@ -1048,6 +1576,7 @@ function ProvidersView({
 }) {
   const [modalProvider, setModalProvider] = useState<ProviderMetadata | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
   const [defaultModelInput, setDefaultModelInput] = useState('');
   const [labelInput, setLabelInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1064,6 +1593,7 @@ function ProvidersView({
   const handleOpenConnect = (provider: ProviderMetadata) => {
     setModalProvider(provider);
     setApiKeyInput('');
+    setShowApiKey(false);
     setDefaultModelInput(provider.defaultModel);
     setLabelInput(`${provider.name} Key`);
   };
@@ -1083,6 +1613,7 @@ function ProvidersView({
 
     if (res.success) {
       setModalProvider(null);
+      setApiKeyInput('');
       onRefresh();
     } else {
       alert(res.error?.message || 'Failed to save credential');
@@ -1131,21 +1662,24 @@ function ProvidersView({
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8">
-      <div>
-        <h3 className="text-xl font-bold text-slate-100">AI Provider Connections (BYOK)</h3>
-        <p className="text-xs text-slate-400">
-          Connect your personal API keys. Plaintext keys are encrypted via Web Crypto AES-256-GCM and never logged or exposed.
-        </p>
+    <div className="max-w-7xl mx-auto space-y-8">
+      <div className="page-heading flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+        <div><div className="eyebrow"><KeyRound className="h-3.5 w-3.5" /> PROVIDER SETUP</div><h3 className="mt-2 text-2xl md:text-3xl font-semibold tracking-tight text-white">Bring your own API key</h3>
+          <p className="mt-2 text-sm text-slate-400 max-w-2xl">Paste a key from your provider to use its models here. The key is encrypted by EvolveAI and used only for your requests.</p></div>
+        {supportedProviders[0] && <button onClick={() => handleOpenConnect(supportedProviders[0])} className="primary-action self-start md:self-auto"><Plus className="h-4 w-4" /> Add API key</button>}
+      </div>
+
+      <div className="key-explainer grid md:grid-cols-3 gap-0 overflow-hidden">
+        <div className="flex gap-3 p-4 md:p-5"><span className="explainer-number">01</span><div><p className="text-xs font-medium text-slate-200">Choose a provider</p><p className="mt-1 text-[11px] leading-5 text-slate-500">Gemini, OpenAI, Claude, Grok, Mistral or OpenRouter.</p></div></div>
+        <div className="flex gap-3 p-4 md:p-5 border-t md:border-t-0 md:border-l border-white/[0.06]"><span className="explainer-number">02</span><div><p className="text-xs font-medium text-slate-200">Paste your key</p><p className="mt-1 text-[11px] leading-5 text-slate-500">You can paste it manually into the secure key field.</p></div></div>
+        <div className="flex gap-3 p-4 md:p-5 border-t md:border-t-0 md:border-l border-white/[0.06]"><span className="explainer-number">03</span><div><p className="text-xs font-medium text-slate-200">Use your models</p><p className="mt-1 text-[11px] leading-5 text-slate-500">Provider charges may apply when you send requests.</p></div></div>
       </div>
 
       {/* Connected Credentials */}
       <div className="space-y-4">
-        <h4 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Your Connected Credentials</h4>
+        <div className="flex items-center justify-between"><div><h4 className="text-sm font-semibold text-slate-100">Your connections</h4><p className="text-xs text-slate-500 mt-1">Saved keys are masked here and never shown again.</p></div><span className="connection-count">{credentials.length} connected</span></div>
         {credentials.length === 0 ? (
-          <div className="p-8 rounded-xl border border-slate-800 bg-slate-900/40 text-center text-slate-500 text-xs">
-            No API keys connected yet. Select a provider below to connect your key.
-          </div>
+          <div className="empty-provider rounded-2xl p-6 md:p-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-5"><div className="flex gap-4"><div className="empty-provider-icon"><KeyRound className="h-5 w-5" /></div><div><p className="text-sm font-medium text-white">No model connected yet</p><p className="mt-1.5 text-xs text-slate-400 max-w-lg leading-5">Start by selecting a provider below, then paste your API key into the form. You’ll choose a model after connecting.</p></div></div><span className="text-[11px] text-slate-500 flex items-center gap-1.5"><LockKeyhole className="h-3.5 w-3.5 text-emerald-400" />Encrypted at rest</span></div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {credentials.map((cred) => (
@@ -1337,18 +1871,18 @@ function ProvidersView({
         </div>
       )}
       <div className="space-y-4">
-        <h4 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Available Supported Providers</h4>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div><h4 className="text-sm font-semibold text-slate-100">Choose a provider</h4><p className="text-xs text-slate-500 mt-1">Select one to manually enter its API key.</p></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {supportedProviders.map((provider) => {
             const isConnected = credentials.some((c) => c.providerType === provider.id);
             return (
               <div
                 key={provider.id}
-                className="p-5 rounded-xl border border-slate-800 bg-slate-900/40 flex flex-col justify-between space-y-4 hover:border-slate-700 transition-all"
+                className="provider-card p-5 rounded-2xl flex flex-col justify-between space-y-5 transition-all"
               >
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <h5 className="font-semibold text-sm text-slate-100">{provider.name}</h5>
+                    <div className="flex items-center gap-2"><span className="provider-mark">{provider.name.slice(0, 1)}</span><h5 className="font-semibold text-sm text-slate-100">{provider.name}</h5></div>
                     <a
                       href={provider.docUrl}
                       target="_blank"
@@ -1358,18 +1892,18 @@ function ProvidersView({
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>
-                  <p className="text-xs text-slate-400 line-clamp-2">{provider.description}</p>
+                  <p className="text-xs text-slate-500 line-clamp-2 leading-5 mt-3">{provider.description}</p>
                 </div>
 
                 <button
                   onClick={() => handleOpenConnect(provider)}
-                  className={`w-full py-2 rounded-lg text-xs font-semibold transition-all ${
+                  className={`w-full py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
                     isConnected
                       ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                       : 'bg-lavender-600 hover:bg-lavender-500 text-white shadow-md shadow-lavender-600/20'
                   }`}
                 >
-                  {isConnected ? 'Add Another Key' : 'Connect API Key'}
+                  {isConnected ? 'Add another key' : 'Enter API key'} <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               </div>
             );
@@ -1380,11 +1914,8 @@ function ProvidersView({
       {/* Connect Modal */}
       {modalProvider && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
-            <h4 className="text-lg font-bold text-white">Connect {modalProvider.name}</h4>
-            <p className="text-xs text-slate-400">
-              Provide your API key. EvolveAI stores it encrypted on the server with AES-256-GCM.
-            </p>
+          <div className="w-full max-w-lg p-6 md:p-7 rounded-[24px] bg-[#11111b] border border-white/[0.1] shadow-2xl shadow-black/50 space-y-5">
+            <div className="flex items-start gap-3"><div className="provider-mark provider-mark-large">{modalProvider.name.slice(0, 1)}</div><div><h4 className="text-lg font-semibold text-white">Connect {modalProvider.name}</h4><p className="text-xs text-slate-400 mt-1.5">Enter your key below. It will be encrypted for your account before it is saved.</p></div></div>
 
             <form onSubmit={handleSaveCredential} className="space-y-4">
               <div>
@@ -1398,15 +1929,18 @@ function ProvidersView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">API Key</label>
-                <input
-                  type="password"
+                  <label htmlFor="provider-api-key" className="block text-xs font-medium text-slate-300 mb-1.5">API key <span className="text-rose-300">*</span></label>
+                <div className="relative"><input
+                  id="provider-api-key"
+                  type={showApiKey ? 'text' : 'password'}
                   required
+                  autoComplete="off"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="Paste your key here..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 font-mono"
-                />
+                  placeholder={`Paste your ${modalProvider.name} key here`}
+                  className="w-full bg-[#090911] border border-white/[0.1] focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10 rounded-xl px-3.5 py-3 pr-11 text-sm text-slate-100 font-mono outline-none transition"
+                /><button type="button" aria-label={showApiKey ? 'Hide API key' : 'Show API key'} onClick={() => setShowApiKey((shown) => !shown)} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-slate-200">{showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
+                <p className="mt-2 text-[10px] text-slate-500 flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400" />Only a masked version is shown after saving.</p>
               </div>
 
               <div>
@@ -1423,15 +1957,15 @@ function ProvidersView({
               <div className="flex gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setModalProvider(null)}
-                  className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300"
+                  onClick={() => { setModalProvider(null); setApiKeyInput(''); setShowApiKey(false); }}
+                  className="flex-1 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-xs font-semibold text-slate-300"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 py-2 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-xs font-semibold text-white flex items-center justify-center gap-2"
+                  className="flex-1 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-xs font-semibold text-white flex items-center justify-center gap-2 shadow-lg shadow-violet-950/60"
                 >
                   {isSubmitting ? 'Encrypting & Saving...' : 'Save Encrypted Key'}
                 </button>

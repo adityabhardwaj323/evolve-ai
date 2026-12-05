@@ -25,6 +25,17 @@ providersRouter.get('/supported', (c) => {
 });
 
 /**
+ * GET /providers/platform
+ * Expose only configured shared-provider names/models to signed-in users.
+ */
+providersRouter.get('/platform', async (c) => {
+  const rows = await c.env.DB.prepare(
+    `SELECT provider_type, default_model FROM platform_provider_credentials WHERE is_active = 1 ORDER BY provider_type`
+  ).all<{ provider_type: ProviderType; default_model: string }>();
+  return c.json({ success: true, data: rows.results || [] });
+});
+
+/**
  * GET /providers/supported/:providerId/models
  * Retrieve model catalogue for a provider (dynamic discovery when authenticated key provided, fallback to verified static)
  */
