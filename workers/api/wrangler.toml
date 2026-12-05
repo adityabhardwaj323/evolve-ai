@@ -25,7 +25,7 @@ name = "evolve-ai-api-staging"
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
-CLIENT_ORIGIN = "https://evolve-ai-staging.pages.dev"
+CLIENT_ORIGIN = "https://evolve-ai-six.vercel.app"
 
 [[env.staging.d1_databases]]
 binding = "DB"
