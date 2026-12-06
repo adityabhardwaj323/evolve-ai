@@ -15,7 +15,29 @@ import {
   Project,
 } from '@evolve-ai/shared-types';
 
-const API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8787';
+// Follow the host used to open the frontend so LAN clients reach the worker on
+// the same machine. Production deployments should set VITE_API_URL explicitly.
+const API_HOST = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
+const API_BASE = (() => {
+  const configuredBase = (import.meta as any).env?.VITE_API_URL;
+  if (!configuredBase) return `http://${API_HOST}:8787`;
+
+  // Older local .env files pin this to localhost. On a LAN page, localhost
+  // means the visitor's device, so carry that override to the frontend host.
+  if ((import.meta as any).env?.DEV && typeof window !== 'undefined') {
+    try {
+      const url = new URL(configuredBase, window.location.origin);
+      const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      if (isLoopback(url.hostname) && !isLoopback(window.location.hostname)) {
+        url.hostname = window.location.hostname;
+      }
+      return url.toString().replace(/\/$/, '');
+    } catch {
+      // Keep an invalid explicit value visible as a normal request failure.
+    }
+  }
+  return configuredBase;
+})();
 
 export const HealthApi = {
   async isOnline(): Promise<boolean> {

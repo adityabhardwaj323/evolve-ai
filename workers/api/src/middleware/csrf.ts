@@ -1,5 +1,6 @@
 import { createMiddleware } from 'hono/factory';
 import { Env } from '../index';
+import { isAllowedClientOrigin } from '../utils/origin.js';
 
 /**
  * CSRF & Origin Verification Middleware
@@ -26,11 +27,6 @@ export const verifyCsrfAndOrigin = createMiddleware<{ Bindings: Env }>(async (c,
     return next();
   }
 
-  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
-    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
-    : [];
-  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
-
   const origin = c.req.header('Origin');
   const referer = c.req.header('Referer');
 
@@ -48,7 +44,7 @@ export const verifyCsrfAndOrigin = createMiddleware<{ Bindings: Env }>(async (c,
 
   // Case 1: Origin/Referer provided -> strictly validate against allowlist
   if (requestOrigin) {
-    if (!allowedOrigins.includes(requestOrigin)) {
+    if (!isAllowedClientOrigin(requestOrigin, c.env)) {
       return c.json(
         {
           success: false,

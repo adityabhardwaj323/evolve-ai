@@ -18,4 +18,4 @@ Keep the production D1 database binding and `ENCRYPTION_SECRET` configured on th
 
 ## Local development
 
-Keep using `npm run dev:web` and `npm run dev:api`. The frontend's `.env.local` should point `VITE_API_URL` to `http://localhost:8787` as described in [setup.md](setup.md).
+Keep using `npm run dev:web` and `npm run dev:api`. Leave `VITE_API_URL` unset during local development: the frontend uses the hostname from its browser address for the API, which supports both localhost and LAN access. The development Worker listens on all interfaces; development CORS and CSRF checks allow localhost and private LAN origins on port 5173 only. Production still requires an explicit `VITE_API_URL` and exact `CLIENT_ORIGIN`.

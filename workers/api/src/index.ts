@@ -13,6 +13,7 @@ import { graphRouter } from './routes/graph.js';
 import { feedbackRouter } from './routes/feedback.js';
 import { preferencesRouter } from './routes/preferences.js';
 import { adminRouter } from './routes/admin.js';
+import { isAllowedClientOrigin } from './utils/origin.js';
 
 export interface Env {
   DB: D1Database;
@@ -28,13 +29,8 @@ app.use('*', logger());
 
 // Explicit CORS configuration with strict origins - no wildcards with credentials
 app.use('*', async (c, next) => {
-  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
-    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
-    : [];
-  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
-
   const originHeader = c.req.header('Origin');
-  const allowedOrigin = originHeader && allowedOrigins.includes(originHeader)
+  const allowedOrigin = originHeader && isAllowedClientOrigin(originHeader, c.env)
     ? originHeader
     : '';
 

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { Env } from '../index.js';
+import { isAllowedClientOrigin } from '../utils/origin.js';
 import { requireAuth, AuthContext } from '../middleware/auth.js';
 import { decryptCredential } from '../security/crypto.js';
 import { ProviderRegistry } from '@evolve-ai/provider-sdk';
@@ -484,11 +485,7 @@ chatRouter.post('/stream', async (c) => {
   })();
 
   const origin = c.req.header('Origin');
-  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
-    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
-    : [];
-  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
-  const corsHeaders: Record<string, string> = origin && allowedOrigins.includes(origin)
+  const corsHeaders: Record<string, string> = origin && isAllowedClientOrigin(origin, c.env)
     ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Vary': 'Origin' }
     : {};
 
