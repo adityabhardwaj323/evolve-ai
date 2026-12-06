@@ -27,6 +27,9 @@ import {
   Eye,
   EyeOff,
   LockKeyhole,
+  Paperclip,
+  FileText,
+  X,
 } from 'lucide-react';
 import {
   ProviderMetadata,
@@ -56,6 +59,7 @@ import { FeedbackRecord, KnowledgeEntity, KnowledgeRelation } from '@evolve-ai/s
 export type ActiveTab =
   | 'dashboard'
   | 'workspace'
+  | 'byok'
   | 'compare'
   | 'memory'
   | 'projects'
@@ -149,7 +153,10 @@ export default function App() {
         setAuthError(res.error?.message || 'Authentication failed');
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Authentication error');
+      const message = err?.message || '';
+      setAuthError(/failed to fetch|networkerror|load failed/i.test(message)
+        ? 'Could not reach EvolveAI. Check your connection and try again.'
+        : message || 'Authentication error');
     } finally {
       setAuthSubmitting(false);
     }
@@ -165,6 +172,7 @@ export default function App() {
   const navigationItems = [
     { id: 'dashboard', label: 'Overview', icon: Sparkles },
     { id: 'workspace', label: 'AI Workspace', icon: MessageSquare },
+    { id: 'byok', label: 'Bring Your Own Key', icon: KeyRound },
     { id: 'compare', label: 'Model Comparison', icon: Columns2 },
     { id: 'usage', label: 'Usage & Costs', icon: Activity },
     { id: 'memory', label: 'Memory Center', icon: Brain },
@@ -273,7 +281,7 @@ export default function App() {
         <header className="app-topbar h-[76px] border-b border-white/[0.06] px-5 md:px-8 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 text-sm">
             <div className="h-8 w-8 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center justify-center"><Layers className="h-4 w-4 text-violet-300" /></div>
-            <div><span className="block text-[10px] uppercase tracking-[0.16em] text-slate-600">EvolveAI / Workspace</span><span className="block text-sm font-medium text-slate-200 capitalize mt-0.5">{activeTab}</span></div>
+            <div><span className="block text-[10px] uppercase tracking-[0.16em] text-slate-600">EvolveAI / Personal intelligence</span><span className="block text-sm font-medium text-slate-200 mt-0.5">{navigationItems.find((item) => item.id === activeTab)?.label || 'Workspace'}</span></div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -291,11 +299,22 @@ export default function App() {
               credentials={credentials}
               platformProviders={platformProviders}
               onNavigate={setActiveTab}
-              hasConnectedProvider={credentials.length > 0 || platformProviders.length > 0}
             />
           )}
           {activeTab === 'workspace' && (
             <WorkspaceView
+              key="platform-chat"
+              accessMode="platform"
+              credentials={credentials}
+              supportedProviders={supportedProviders}
+              platformProviders={platformProviders}
+              onNavigateToProviders={() => setActiveTab('settings')}
+            />
+          )}
+          {activeTab === 'byok' && (
+            <WorkspaceView
+              key="byok-chat"
+              accessMode="byok"
               credentials={credentials}
               supportedProviders={supportedProviders}
               platformProviders={platformProviders}
@@ -433,7 +452,23 @@ function LandingPage({
 
         <section id="how-it-works" className="landing-process border-y border-white/[0.055]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-16 md:py-20"><div className="eyebrow"><Zap className="h-3.5 w-3.5"/> A SIMPLE START</div><div className="mt-7 grid md:grid-cols-3 gap-7">{[{n:'01',t:'Connect a model',d:'Use a key you own. EvolveAI encrypts it and keeps it on the server.'},{n:'02',t:'Bring your work together',d:'Create projects and keep related conversations and goals organized.'},{n:'03',t:'Build context with control',d:'Review memory candidates, choose what to keep, and control when memories are used.'}].map((item) => <div key={item.n} className="flex gap-4"><span className="process-number">{item.n}</span><div><h3 className="text-sm font-medium text-white">{item.t}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{item.d}</p></div></div>)}</div></div></section>
 
-        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24"><div className="grid lg:grid-cols-2 gap-5"><article className="access-card access-card-byo rounded-2xl p-6 md:p-8"><div className="feature-icon"><KeyRound className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Available now</p><h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2><p className="mt-3 text-sm leading-6 text-slate-400">Connect your own supported provider key and use it for your requests. Your provider may charge your account directly.</p></article><article className="access-card access-card-platform rounded-2xl p-6 md:p-8"><div className="feature-icon"><Sparkles className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Owner-funded access</p><h2 className="mt-2 text-xl font-semibold text-white">Use EvolveAI provider access</h2><p className="mt-3 text-sm leading-6 text-slate-400">When the owner enables a provider, you can chat without adding your own key. Requests use the owner’s provider account and are subject to that provider’s pricing and limits. Your BYOK key takes priority when connected.</p></article></div><div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Use the chatbot <ArrowUpRight className="h-4 w-4"/></button></div></section>
+        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24">
+          <div className="grid lg:grid-cols-2 gap-5">
+            <article className="access-card access-card-byo rounded-2xl p-6 md:p-8">
+              <div className="feature-icon"><KeyRound className="h-[18px] w-[18px]" /></div>
+              <p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Your provider account</p>
+              <h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2>
+              <p className="mt-3 text-sm leading-6 text-slate-400">Connect a supported provider key in Settings, then choose your models in the separate BYOK chat. Your provider may charge your account directly.</p>
+            </article>
+            <article className="access-card access-card-platform rounded-2xl p-6 md:p-8">
+              <div className="feature-icon"><Sparkles className="h-[18px] w-[18px]" /></div>
+              <p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Admin-enabled models</p>
+              <h2 className="mt-2 text-xl font-semibold text-white">Use platform access</h2>
+              <p className="mt-3 text-sm leading-6 text-slate-400">Choose a model enabled by your administrator in the shared chat. Requests use the platform provider account and are billed according to that provider’s pricing and limits. Platform and BYOK chats keep separate histories.</p>
+            </article>
+          </div>
+          <div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Use the chatbot <ArrowUpRight className="h-4 w-4" /></button></div>
+        </section>
       </main>
 
       <footer className="border-t border-white/[0.06]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-slate-600"><span>© {new Date().getFullYear()} EvolveAI · Your models. Your context.</span><span className="flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400"/>Your memories stay under your control.</span></div></footer>
@@ -753,16 +788,17 @@ function DashboardView({
   credentials,
   platformProviders,
   onNavigate,
-  hasConnectedProvider,
 }: {
   credentials: ProviderCredentialPublic[];
   platformProviders: PlatformProvider[];
   onNavigate: (tab: ActiveTab) => void;
-  hasConnectedProvider: boolean;
 }) {
   const [memoryStats, setMemoryStats] = useState<any>(null);
   const [projectCount, setProjectCount] = useState<number | null>(null);
   const availableProviderCount = new Set([...credentials.map((credential) => credential.providerType), ...platformProviders.map((provider) => provider.providerType)]).size;
+  const hasPersonalAccess = credentials.length > 0;
+  const hasPlatformAccess = platformProviders.length > 0;
+  const hasAnyAccess = hasPersonalAccess || hasPlatformAccess;
   useEffect(() => {
     MemoryApi.getStats().then(setMemoryStats).catch(() => setMemoryStats(null));
     ProjectsApi.list().then((projects) => setProjectCount(projects.length)).catch(() => setProjectCount(null));
@@ -783,23 +819,21 @@ function DashboardView({
               Keep projects and useful context together while choosing the model that fits the work.
             </p>
             <div className="pt-1 flex flex-wrap items-center gap-3">
-              {hasConnectedProvider ? (
-                <button onClick={() => onNavigate('workspace')} className="primary-action"><MessageSquare className="h-4 w-4" /> Start a conversation <ArrowUpRight className="h-4 w-4" /></button>
-              ) : (
-                <button onClick={() => onNavigate('settings')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>
-              )}
+              {hasPlatformAccess && <button onClick={() => onNavigate('workspace')} className="primary-action"><MessageSquare className="h-4 w-4" /> Use shared models <ArrowUpRight className="h-4 w-4" /></button>}
+              {hasPersonalAccess && <button onClick={() => onNavigate('byok')} className={hasPlatformAccess ? 'secondary-action' : 'primary-action'}><KeyRound className="h-4 w-4" /> Chat with your key <ArrowUpRight className="h-4 w-4" /></button>}
+              {!hasAnyAccess && <button onClick={() => onNavigate('settings')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>}
               <button onClick={() => onNavigate('projects')} className="secondary-action"><FolderKanban className="h-4 w-4" /> Explore projects</button>
             </div>
-            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1"><LockKeyhole className="h-3.5 w-3.5 text-emerald-400" /> Your provider key is encrypted before storage. Usage may be billed by your provider.</p>
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1"><LockKeyhole className="h-3.5 w-3.5 text-emerald-400" /> {hasPersonalAccess ? 'Your provider key is encrypted before storage. Usage may be billed by your provider.' : hasPlatformAccess ? 'Shared chat uses models enabled by your platform administrator.' : 'Connect your provider key or use platform models when available.'}</p>
           </div>
           <div className="setup-card hidden lg:block">
-            <div className="flex items-center justify-between mb-5"><span className="text-xs font-medium text-slate-300">Your setup</span><span className="text-[10px] text-slate-500">{hasConnectedProvider ? 'READY' : '1 MIN'}</span></div>
+            <div className="flex items-center justify-between mb-5"><span className="text-xs font-medium text-slate-300">Choose a chat</span><span className="text-[10px] text-slate-500">{hasAnyAccess ? 'READY' : 'GET STARTED'}</span></div>
             <div className="space-y-4">
-              <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-done' : 'step-current'}`}>{hasConnectedProvider ? '✓' : '1'}</span><div><span className="block text-xs text-slate-200">Connect a model</span><span className="block mt-1 text-[10px] text-slate-500">Use your own provider key</span></div></div>
+              <div className="setup-step"><span className={`step-dot ${hasPlatformAccess ? 'step-done' : ''}`}>{hasPlatformAccess ? '✓' : '1'}</span><div><span className="block text-xs text-slate-200">Admin-provided models</span><span className="block mt-1 text-[10px] text-slate-500">{hasPlatformAccess ? `${platformProviders.length} provider${platformProviders.length === 1 ? '' : 's'} available` : 'No shared models enabled'}</span></div></div>
               <div className="setup-line" />
-              <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-current' : ''}`}>2</span><div><span className="block text-xs text-slate-200">Start a workspace</span><span className="block mt-1 text-[10px] text-slate-500">Keep chats with your projects</span></div></div>
+              <div className="setup-step"><span className={`step-dot ${hasPersonalAccess ? 'step-done' : ''}`}>{hasPersonalAccess ? '✓' : '2'}</span><div><span className="block text-xs text-slate-200">Bring your own key</span><span className="block mt-1 text-[10px] text-slate-500">{hasPersonalAccess ? `${credentials.length} personal key${credentials.length === 1 ? '' : 's'} connected` : 'Connect a key in Settings'}</span></div></div>
             </div>
-            <button onClick={() => onNavigate(hasConnectedProvider ? 'workspace' : 'settings')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasConnectedProvider ? 'Continue to workspace' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
+            <button onClick={() => onNavigate(hasPlatformAccess ? 'workspace' : hasPersonalAccess ? 'byok' : 'settings')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasPlatformAccess ? 'Open shared chat' : hasPersonalAccess ? 'Open BYOK chat' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
           </div>
         </div>
       </div>
@@ -860,7 +894,7 @@ function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [showKeyForm, setShowKeyForm] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
   const [keyError, setKeyError] = useState('');
-  const [keyForm, setKeyForm] = useState({ providerType: 'gemini' as ProviderType, label: '', apiKey: '', defaultModel: 'gemini-1.5-flash' });
+  const [keyForm, setKeyForm] = useState({ providerType: 'gemini' as ProviderType, label: '', apiKey: '', defaultModel: 'gemini-3.5-flash-lite' });
 
   useEffect(() => {
     let mounted = true;
@@ -919,7 +953,7 @@ function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
         <section className="rounded-2xl border border-white/[0.075] bg-white/[0.02] overflow-hidden">
           <div className="p-5 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Platform provider keys</h3><p className="mt-1 text-xs text-slate-500">Keys entered here are encrypted and shared server-side. Provider usage is billed to your account.</p></div><button onClick={() => { setKeyError(''); setShowKeyForm((visible) => !visible); }} className="secondary-action self-start"><Plus className="h-3.5 w-3.5" /> Add platform key</button></div>
           <div className="p-5 space-y-4">
-            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-[11px] leading-5 text-amber-100/70">Enabled providers are available to all signed-in users who have not connected their own key for that provider. Requests use your provider account and have no EvolveAI token cap; provider pricing and provider-side limits still apply.</div>
+            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-xs leading-5 text-amber-100/70">Shared chat is available to signed-in users when you enable a provider. Requests use your provider account and are billed under its pricing and limits. BYOK chat uses each user’s own key, and chat histories remain separate.</div>
             {keyError && <div className="p-3 rounded-xl border border-rose-300/15 bg-rose-300/[0.04] text-xs text-rose-200">{keyError}</div>}
             {platformKeys.length === 0 ? <p className="py-3 text-xs text-slate-500">No platform keys saved. Add a provider key here; it will remain masked after saving.</p> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{platformKeys.map((key) => <article key={key.id} className="provider-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className="provider-mark">{key.provider_type.slice(0,1).toUpperCase()}</span><div><h4 className="text-xs font-medium text-slate-200">{key.label}</h4><p className="text-[10px] text-slate-500 capitalize mt-1">{key.provider_type} · {key.default_model}</p></div></div><span className="text-[10px] font-mono text-slate-500">{key.masked_key}</span></div><button onClick={() => void removePlatformKey(key.provider_type)} className="mt-4 pt-3 border-t border-white/[0.06] w-full text-left text-[10px] text-rose-300/80 hover:text-rose-200">Remove key</button></article>)}</div>}
             {showKeyForm && <form onSubmit={savePlatformKey} className="grid md:grid-cols-2 gap-4 rounded-xl border border-violet-300/15 bg-violet-300/[0.025] p-4">
@@ -945,11 +979,13 @@ function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
 // 2. AI WORKSPACE VIEW (Streaming, Persistence, History)
 // -------------------------------------------------------------
 function WorkspaceView({
+  accessMode,
   credentials,
   supportedProviders,
   platformProviders,
   onNavigateToProviders,
 }: {
+  accessMode: 'platform' | 'byok';
   credentials: ProviderCredentialPublic[];
   supportedProviders: ProviderMetadata[];
   platformProviders: PlatformProvider[];
@@ -959,12 +995,14 @@ function WorkspaceView({
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputPrompt, setInputPrompt] = useState('');
+  const [attachedDocuments, setAttachedDocuments] = useState<Array<{ id: string; name: string; content: string }>>([]);
+  const [attachmentError, setAttachmentError] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
   // Model Selection
   const [selectedProvider, setSelectedProvider] = useState<ProviderType>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>('gemini-1.5-flash');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.5-flash-lite');
   const [availableModels, setAvailableModels] = useState<ModelDescriptor[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
@@ -974,6 +1012,16 @@ function WorkspaceView({
   const [correctionText, setCorrectionText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
+  const availableProviders = supportedProviders.filter((provider) => accessMode === 'platform'
+    ? platformProviders.some((item) => item.providerType === provider.id)
+    : credentials.some((item) => item.providerType === provider.id));
+
+  useEffect(() => {
+    if (availableProviders.length && !availableProviders.some((provider) => provider.id === selectedProvider)) {
+      setSelectedProvider(availableProviders[0].id);
+    }
+  }, [accessMode, credentials, platformProviders, supportedProviders]);
 
   useEffect(() => {
     loadConversations();
@@ -988,14 +1036,14 @@ function WorkspaceView({
 
   useEffect(() => {
     loadModelsForProvider(selectedProvider);
-  }, [selectedProvider, platformProviders]);
+  }, [selectedProvider, platformProviders, accessMode]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
   const loadConversations = async () => {
-    const list = await ConversationsApi.list();
+    const list = await ConversationsApi.list(accessMode);
     setConversations(list);
     if (list.length > 0 && !activeConvId) {
       setActiveConvId(list[0].id);
@@ -1015,12 +1063,20 @@ function WorkspaceView({
   const loadModelsForProvider = async (pType: ProviderType) => {
     const models = await ProvidersApi.getSupportedModels(pType);
     const platformModel = platformProviders.find((provider) => provider.providerType === pType)?.defaultModel;
-    const catalog = platformModel && !models.some((model) => model.id === platformModel)
-      ? [...models, { id: platformModel, name: platformModel, provider: pType, isDefault: true }]
+    if (accessMode === 'platform') {
+      const selected = platformModel ? [{ id: platformModel, name: platformModel, provider: pType, isDefault: true }] : [];
+      setAvailableModels(selected);
+      if (selected.length) setSelectedModel(platformModel!);
+      return;
+    }
+    const credentialModel = credentials.find((credential) => credential.providerType === pType)?.defaultModel;
+    const preferredModel = credentialModel || platformModel;
+    const catalog = preferredModel && !models.some((model) => model.id === preferredModel)
+      ? [...models, { id: preferredModel, name: preferredModel, provider: pType, isDefault: true }]
       : models;
     setAvailableModels(catalog);
     if (catalog.length > 0) {
-      setSelectedModel(platformModel || catalog.find((m) => m.isDefault)?.id || catalog[0].id);
+      setSelectedModel(preferredModel || catalog.find((m) => m.isDefault)?.id || catalog[0].id);
     }
   };
 
@@ -1029,6 +1085,7 @@ function WorkspaceView({
       title: 'New Conversation',
       providerType: selectedProvider,
       model: selectedModel,
+      accessMode,
       projectId: selectedProjectId || null,
     });
     if (newConv) {
@@ -1048,15 +1105,62 @@ function WorkspaceView({
     }
   };
 
+  const handleAddDocuments = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setAttachmentError('');
+    const allowedExtensions = new Set(['txt', 'md', 'csv', 'json', 'html', 'xml', 'yaml', 'yml', 'log']);
+    const maxDocuments = 5;
+    const maxFileBytes = 1 * 1024 * 1024;
+    const maxCombinedCharacters = 250_000;
+    const remainingSlots = maxDocuments - attachedDocuments.length;
+    if (remainingSlots <= 0) {
+      setAttachmentError('You can attach up to 5 documents to one message.');
+      return;
+    }
+
+    const added: Array<{ id: string; name: string; content: string }> = [];
+    let combinedCharacters = attachedDocuments.reduce((total, document) => total + document.content.length, 0);
+    for (const file of Array.from(files).slice(0, remainingSlots)) {
+      const extension = file.name.split('.').pop()?.toLowerCase() || '';
+      if (!allowedExtensions.has(extension)) {
+        setAttachmentError(`${file.name} is not a supported text document. Choose TXT, Markdown, CSV, JSON, HTML, XML, YAML, or LOG files.`);
+        continue;
+      }
+      if (file.size > maxFileBytes) {
+        setAttachmentError(`${file.name} is larger than the 1 MB per-file limit.`);
+        continue;
+      }
+      try {
+        const content = await file.text();
+        if (!content.trim()) {
+          setAttachmentError(`${file.name} is empty.`);
+          continue;
+        }
+        if (combinedCharacters + content.length > maxCombinedCharacters) {
+          setAttachmentError('Attached documents can contain up to 250,000 characters in total.');
+          break;
+        }
+        added.push({ id: crypto.randomUUID(), name: file.name, content });
+        combinedCharacters += content.length;
+      } catch {
+        setAttachmentError(`Could not read ${file.name}.`);
+      }
+    }
+    if (added.length) setAttachedDocuments((current) => [...current, ...added]);
+    if (files.length > remainingSlots) setAttachmentError(`Only ${remainingSlots} more document${remainingSlots === 1 ? '' : 's'} can be attached.`);
+    if (documentInputRef.current) documentInputRef.current.value = '';
+  };
+
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputPrompt.trim() || isStreaming) return;
+    if ((!inputPrompt.trim() && attachedDocuments.length === 0) || isStreaming) return;
 
     // Check if provider is connected
-    const hasCred = credentials.some((c) => c.providerType === selectedProvider);
-    const hasPlatformProvider = platformProviders.some((provider) => provider.providerType === selectedProvider);
-    if (!hasCred && !hasPlatformProvider) {
-      alert(`Connect your ${selectedProvider} API key in Settings, or choose a provider enabled by the platform owner.`);
+    const hasAccess = accessMode === 'byok'
+      ? credentials.some((c) => c.providerType === selectedProvider)
+      : platformProviders.some((provider) => provider.providerType === selectedProvider);
+    if (!hasAccess) {
+      alert(accessMode === 'byok' ? 'Connect a provider key in Settings to use BYOK chat.' : 'No admin provided models are currently available.');
       return;
     }
 
@@ -1066,6 +1170,7 @@ function WorkspaceView({
         title: inputPrompt.slice(0, 30) || 'New Conversation',
         providerType: selectedProvider,
         model: selectedModel,
+        accessMode,
         projectId: selectedProjectId || null,
       });
       if (newConv) {
@@ -1080,7 +1185,7 @@ function WorkspaceView({
       conversationId: convId || '',
       userId: '',
       role: 'user',
-      content: inputPrompt,
+      content: `${inputPrompt.trim() || 'Please review the attached document(s).'}${attachedDocuments.map((document) => `\n\n[Attached document: ${document.name.replace(/[\r\n\]]/g, ' ')}]\n${document.content}`).join('')}`,
       createdAt: new Date().toISOString(),
     };
 
@@ -1097,6 +1202,8 @@ function WorkspaceView({
 
     setMessages((prev) => [...prev, userMsg, assistantMsgPlaceholder]);
     setInputPrompt('');
+    setAttachedDocuments([]);
+    setAttachmentError('');
     setIsStreaming(true);
 
     const controller = new AbortController();
@@ -1107,11 +1214,12 @@ function WorkspaceView({
       content: m.content,
     }));
 
-    await ChatApi.stream(
+    const streamSucceeded = await ChatApi.stream(
       {
         conversationId: convId || undefined,
         providerType: selectedProvider,
         model: selectedModel,
+        accessMode,
         messages: chatHistory,
       },
       (delta) => {
@@ -1148,7 +1256,7 @@ function WorkspaceView({
       },
       controller.signal
     );
-    if (convId) await loadMessages(convId);
+    if (streamSucceeded && convId) await loadMessages(convId);
   };
 
   const submitMessageFeedback = async (message: Message, helpful: boolean, correction?: string) => {
@@ -1185,88 +1293,96 @@ function WorkspaceView({
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] flex border border-slate-800 rounded-2xl overflow-hidden bg-slate-900/40">
+    <div className="workspace-frame">
       {/* Conversation Sidebar */}
-      <div className="w-64 border-r border-slate-800 bg-slate-950/60 flex flex-col shrink-0">
-        <div className="p-3 border-b border-slate-800">
+      <aside className="workspace-history">
+        <div className="workspace-history-heading">
+          <div><span className="workspace-kicker">YOUR SPACE</span><h2>Conversations <span>{conversations.length}</span></h2></div>
           <button
             onClick={handleNewConversation}
-            className="w-full py-2 px-3 rounded-lg bg-lavender-600 hover:bg-lavender-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition-all"
+            className="workspace-new-chat"
           >
-            <Plus className="h-3.5 w-3.5" />
-            New Conversation
+            <Plus className="h-4 w-4" /> New chat
           </button>
         </div>
 
-        <div className="flex-1 p-2 space-y-1 overflow-y-auto">
+        <div className="workspace-history-list">
           {conversations.map((conv) => {
             const isActive = activeConvId === conv.id;
             return (
               <div
                 key={conv.id}
                 onClick={() => setActiveConvId(conv.id)}
-                className={`group flex items-center justify-between p-2 rounded-lg text-xs cursor-pointer transition-all ${
+                className={`workspace-conversation group ${
                   isActive
-                    ? 'bg-slate-800 text-white font-medium border border-slate-700'
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                    ? 'workspace-conversation-active'
+                    : ''
                 }`}
               >
-                <div className="flex items-center gap-2 truncate">
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-lavender-400" />
-                  <span className="truncate">{conv.title}</span>
+                <div className="workspace-conversation-icon"><MessageSquare className="h-4 w-4" /></div>
+                <div className="min-w-0 flex-1">
+                  <span className="workspace-conversation-title">{conv.title}</span>
+                  <span className="workspace-conversation-meta">{conv.model || 'Conversation'}</span>
                 </div>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleDeleteConversation(conv.id);
                   }}
-                  className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 p-1"
+                  aria-label={`Delete ${conv.title}`}
+                  title="Delete conversation"
+                  className="workspace-delete-chat"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             );
           })}
           {conversations.length === 0 && (
-            <p className="text-[11px] text-slate-500 text-center py-6">No conversations yet.</p>
+            <div className="workspace-history-empty"><MessageSquare className="h-4 w-4" /><span>Your recent chats will appear here.</span></div>
           )}
         </div>
-      </div>
+        <div className="workspace-history-footer"><ShieldCheck className="h-4 w-4" /><span>Private workspace</span></div>
+      </aside>
 
       {/* Main Chat Interface */}
-      <div className="flex-1 flex flex-col min-w-0 bg-slate-900/30">
+      <section className="workspace-main">
         {/* Model Bar */}
-        <div className="h-14 border-b border-slate-800 px-6 flex items-center justify-between shrink-0 bg-slate-950/40">
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span>Project for new chats</span>
-              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+        <div className="workspace-toolbar">
+          <div className="workspace-toolbar-title"><div className="workspace-title-icon"><Sparkles className="h-4 w-4" /></div><div><span className="workspace-kicker">{accessMode === 'byok' ? 'YOUR API KEY' : 'ADMIN PROVIDED MODELS'}</span><h2>{activeConvId ? conversations.find((conv) => conv.id === activeConvId)?.title || 'Conversation' : 'New conversation'}</h2></div></div>
+          <div className="workspace-controls">
+            <label className="workspace-control">
+              <span>Project</span>
+              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="workspace-select">
                 <option value="">Personal context</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </select>
             </label>
             {/* Provider Select */}
-            <select
+            <label className="workspace-control">
+              <span>Provider</span>
+              <select
               value={selectedProvider}
               onChange={(e) => setSelectedProvider(e.target.value as ProviderType)}
-              className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-lavender-500"
+              className="workspace-select"
             >
-              {supportedProviders.map((p) => {
-                const isConnected = credentials.some((c) => c.providerType === p.id);
-                const isPlatformEnabled = platformProviders.some((provider) => provider.providerType === p.id);
+              {availableProviders.map((p) => {
                 return (
                   <option key={p.id} value={p.id}>
-                    {p.name} {isConnected ? '· Your key' : isPlatformEnabled ? '· Included' : '(Not connected)'}
+                    {p.name} {accessMode === 'byok' ? '· Your key' : '· Included'}
                   </option>
                 );
               })}
             </select>
+            </label>
 
             {/* Model Select */}
-            <select
+            <label className="workspace-control workspace-model-control">
+              <span>Model</span>
+              <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-lavender-500"
+              className="workspace-select"
             >
               {availableModels.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -1274,68 +1390,113 @@ function WorkspaceView({
                 </option>
               ))}
             </select>
+            </label>
           </div>
 
-          {!credentials.some((c) => c.providerType === selectedProvider) && !platformProviders.some((provider) => provider.providerType === selectedProvider) && (
+          {availableProviders.length === 0 && accessMode === 'byok' && (
             <button
               onClick={onNavigateToProviders}
-              className="text-xs text-lavender-400 hover:text-lavender-300 flex items-center gap-1.5 font-medium"
+              className="workspace-connect-key"
             >
               <KeyRound className="h-3.5 w-3.5" />
-              Connect {selectedProvider} Key
+              Connect key
             </button>
           )}
+          {availableProviders.length === 0 && accessMode === 'platform' && <div className="px-4 py-2 text-xs text-amber-300">The admin has not enabled any shared models yet.</div>}
         </div>
 
         {/* Message Stream Display */}
-        <div className="flex-1 p-6 overflow-y-auto space-y-4">
-          {messages.map((msg) => (
-            <div
+        <div className={`workspace-messages ${messages.length === 0 ? 'workspace-messages-empty' : ''}`}>
+          {messages.length === 0 && (
+            <div className="workspace-welcome">
+              <div className="workspace-welcome-mark"><Brain className="h-6 w-6" /></div>
+              <span className="workspace-kicker">A CLEARER WAY TO THINK</span>
+              <h1>What would you like to work on?</h1>
+              <p>Ask a question, shape an idea, or pick up where your projects left off.</p>
+              <div className="workspace-prompts">
+                {[
+                  'Help me plan a project',
+                  'Explain a difficult idea',
+                  'Help me compare options',
+                ].map((prompt) => <button key={prompt} type="button" onClick={() => setInputPrompt(prompt)}>{prompt}<ArrowUpRight className="h-3.5 w-3.5" /></button>)}
+              </div>
+            </div>
+          )}
+          {messages.map((msg) => {
+            const documentMarker = /\n\n\[Attached document: ([^\]]+)\]\n/g;
+            const documentNames = Array.from(msg.content.matchAll(documentMarker), (match) => match[1]);
+            const visibleContent = msg.role === 'user'
+              ? msg.content.split(documentMarker)[0]
+              : msg.content;
+            return <div
               key={msg.id}
-              className={`flex gap-3 max-w-3xl ${
-                msg.role === 'user' ? 'ml-auto justify-end' : 'mr-auto justify-start'
+              className={`workspace-message ${
+                msg.role === 'user' ? 'workspace-message-user' : 'workspace-message-assistant'
               }`}
             >
               {msg.role === 'assistant' && (
-                <div className="h-8 w-8 rounded-lg bg-lavender-600/20 border border-lavender-500/30 flex items-center justify-center shrink-0 text-lavender-300">
+                <div className="workspace-assistant-mark">
                   <Brain className="h-4 w-4" />
                 </div>
               )}
-              <div className="max-w-[calc(100%-2.75rem)] space-y-2">
+              <div className="workspace-message-content">
                 <div
-                  className={`p-4 rounded-xl text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`workspace-message-bubble whitespace-pre-wrap ${
                     msg.role === 'user'
-                      ? 'bg-lavender-600 text-white rounded-br-none shadow-sm'
-                      : 'bg-slate-950/80 border border-slate-800 text-slate-200 rounded-bl-none shadow-sm'
+                      ? 'workspace-message-bubble-user'
+                      : 'workspace-message-bubble-assistant'
                   }`}
                 >
-                  {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
+                  {msg.role === 'user' ? <>
+                    {visibleContent || (documentNames.length ? 'Please review the attached document(s).' : '')}
+                    {documentNames.length > 0 && <div className="workspace-message-documents">{documentNames.map((name, index) => <span key={`${msg.id}-${index}`}><FileText className="h-3.5 w-3.5" />{name}</span>)}</div>}
+                  </> : msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
                 </div>
                 {msg.role === 'assistant' && msg.content && !isStreaming && (
-                  <div className="flex items-center gap-2 pl-1 text-[11px] text-slate-500">
-                    {feedbackSent.has(msg.id) ? <span className="text-emerald-400">Feedback saved</span> : <>
+                  <div className="workspace-feedback">
+                    {feedbackSent.has(msg.id) ? <span className="workspace-feedback-saved">Feedback saved</span> : <>
                       <span>Was this response useful?</span>
-                      <button onClick={() => void submitMessageFeedback(msg, true)} className="hover:text-emerald-300">Yes</button>
-                      <button onClick={() => void submitMessageFeedback(msg, false)} className="hover:text-rose-300">No, suggest a correction</button>
+                      <button onClick={() => void submitMessageFeedback(msg, true)}>Yes</button>
+                      <button onClick={() => void submitMessageFeedback(msg, false)}>Suggest a correction</button>
                     </>}
                   </div>
                 )}
                 {msg.role === 'assistant' && correctionMessageId === msg.id && !feedbackSent.has(msg.id) && (
                   <form onSubmit={(event) => { event.preventDefault(); void submitMessageFeedback(msg, false, correctionText.trim()); }} className="space-y-2">
                     <textarea required maxLength={2000} value={correctionText} onChange={(event) => setCorrectionText(event.target.value)} placeholder="What should EvolveAI remember instead?" className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200" />
-                    <div className="flex gap-2"><button disabled={!correctionText.trim()} className="px-3 py-1.5 rounded-lg bg-lavender-700 text-xs text-white disabled:opacity-50">Save correction as a memory candidate</button><button type="button" onClick={() => setCorrectionMessageId(null)} className="text-xs text-slate-400">Cancel</button></div>
+                    <div className="flex gap-2"><button disabled={!correctionText.trim()} className="workspace-save-correction">Save correction</button><button type="button" onClick={() => setCorrectionMessageId(null)} className="workspace-cancel-correction">Cancel</button></div>
                   </form>
                 )}
               </div>
-            </div>
-          ))}
-          {feedbackError && <p role="alert" className="text-xs text-rose-300">{feedbackError}</p>}
+            </div>;
+          })}
+          {feedbackError && <p role="alert" className="workspace-feedback-error">{feedbackError}</p>}
           <div ref={chatEndRef} />
         </div>
 
         {/* Composer */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950/60">
-          <form onSubmit={handleSendMessage} className="flex gap-2">
+        <div className="workspace-composer-wrap">
+          <input
+            ref={documentInputRef}
+            type="file"
+            accept=".txt,.md,.csv,.json,.html,.xml,.yaml,.yml,.log,text/plain,text/markdown,text/csv,application/json,text/html,application/xml"
+            multiple
+            className="sr-only"
+            aria-label="Choose documents to attach"
+            onChange={(event) => void handleAddDocuments(event.target.files)}
+          />
+          {attachedDocuments.length > 0 && <div className="workspace-document-list">
+            {attachedDocuments.map((document) => <span className="workspace-document-chip" key={document.id}>
+              <FileText className="h-3.5 w-3.5" />
+              <span title={document.name}>{document.name}</span>
+              <button type="button" aria-label={`Remove ${document.name}`} title="Remove document" onClick={() => setAttachedDocuments((current) => current.filter((item) => item.id !== document.id))}><X className="h-3.5 w-3.5" /></button>
+            </span>)}
+          </div>}
+          {attachmentError && <p className="workspace-document-error" role="alert">{attachmentError}</p>}
+          <form onSubmit={handleSendMessage} className="workspace-composer">
+            <button type="button" className="workspace-attach-button" onClick={() => documentInputRef.current?.click()} disabled={isStreaming} aria-label="Add documents" title="Add text documents (TXT, MD, CSV, JSON, HTML, XML, YAML, LOG)">
+              <Paperclip className="h-[18px] w-[18px]" />
+            </button>
             <textarea
               rows={2}
               value={inputPrompt}
@@ -1346,30 +1507,34 @@ function WorkspaceView({
                   handleSendMessage();
                 }
               }}
-              placeholder={`Message ${selectedModel}... (Press Enter to send, Shift+Enter for new line)`}
-              className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-lavender-500 resize-none"
+              placeholder={`Message ${selectedModel}...`}
+              aria-label="Your message"
+              className="workspace-composer-input"
             />
             {isStreaming ? (
               <button
                 type="button"
                 onClick={handleStopStream}
-                className="px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all"
+                className="workspace-stop-button"
               >
                 <Square className="h-4 w-4 fill-current" />
-                Stop
+                Stop generating
               </button>
             ) : (
               <button
                 type="submit"
-                disabled={!inputPrompt.trim()}
-                className="px-5 rounded-xl bg-lavender-600 hover:bg-lavender-500 text-white font-semibold flex items-center justify-center disabled:opacity-40 transition-all shadow-md shadow-lavender-600/30"
+                disabled={!inputPrompt.trim() && attachedDocuments.length === 0}
+                aria-label="Send message"
+                title="Send message"
+                className="workspace-send-button"
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-[18px] w-[18px]" />
               </button>
             )}
           </form>
+          <div className="workspace-composer-hint"><span>Enter to send</span><span>Shift + Enter for a new line</span><span className="workspace-composer-model">Using {selectedModel}</span></div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -1388,7 +1553,7 @@ function CompareView({
   const [isComparing, setIsComparing] = useState(false);
 
   const [providerA, setProviderA] = useState<ProviderType>('gemini');
-  const [modelA, setModelA] = useState('gemini-1.5-flash');
+  const [modelA, setModelA] = useState('gemini-3.5-flash-lite');
 
   const [providerB, setProviderB] = useState<ProviderType>('openai');
   const [modelB, setModelB] = useState('gpt-4o-mini');
@@ -1913,23 +2078,23 @@ function ProvidersView({
 
       {/* Connect Modal */}
       {modalProvider && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg p-6 md:p-7 rounded-[24px] bg-[#11111b] border border-white/[0.1] shadow-2xl shadow-black/50 space-y-5">
+        <div className="provider-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="provider-modal w-full max-w-lg p-6 md:p-7 space-y-5">
             <div className="flex items-start gap-3"><div className="provider-mark provider-mark-large">{modalProvider.name.slice(0, 1)}</div><div><h4 className="text-lg font-semibold text-white">Connect {modalProvider.name}</h4><p className="text-xs text-slate-400 mt-1.5">Enter your key below. It will be encrypted for your account before it is saved.</p></div></div>
 
             <form onSubmit={handleSaveCredential} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Connection Label</label>
+                <label className="provider-modal-label block text-xs font-medium mb-1">Connection label</label>
                 <input
                   type="text"
                   value={labelInput}
                   onChange={(e) => setLabelInput(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100"
+                  className="provider-modal-input w-full rounded-lg px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
-                  <label htmlFor="provider-api-key" className="block text-xs font-medium text-slate-300 mb-1.5">API key <span className="text-rose-300">*</span></label>
+                  <label htmlFor="provider-api-key" className="provider-modal-label block text-xs font-medium mb-1.5">API key <span className="text-rose-500">*</span></label>
                 <div className="relative"><input
                   id="provider-api-key"
                   type={showApiKey ? 'text' : 'password'}
@@ -1938,19 +2103,19 @@ function ProvidersView({
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   placeholder={`Paste your ${modalProvider.name} key here`}
-                  className="w-full bg-[#090911] border border-white/[0.1] focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/10 rounded-xl px-3.5 py-3 pr-11 text-sm text-slate-100 font-mono outline-none transition"
-                /><button type="button" aria-label={showApiKey ? 'Hide API key' : 'Show API key'} onClick={() => setShowApiKey((shown) => !shown)} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-slate-200">{showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
-                <p className="mt-2 text-[10px] text-slate-500 flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400" />Only a masked version is shown after saving.</p>
+                  className="provider-modal-input provider-modal-key-input w-full rounded-xl px-3.5 py-3 pr-11 text-sm font-mono outline-none transition"
+                /><button type="button" aria-label={showApiKey ? 'Hide API key' : 'Show API key'} onClick={() => setShowApiKey((shown) => !shown)} className="provider-modal-toggle absolute right-2 top-1/2 -translate-y-1/2 p-2">{showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div>
+                <p className="provider-modal-note mt-2 text-[11px] flex items-center gap-1.5"><LockKeyhole className="h-3.5 w-3.5" />Your full key is encrypted before it is saved.</p>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Default Model</label>
+                <label className="provider-modal-label block text-xs font-medium mb-1">Default model</label>
                 <input
                   type="text"
                   required
                   value={defaultModelInput}
                   onChange={(e) => setDefaultModelInput(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100"
+                  className="provider-modal-input w-full rounded-lg px-3 py-2 text-sm"
                 />
               </div>
 
@@ -1958,14 +2123,14 @@ function ProvidersView({
                 <button
                   type="button"
                   onClick={() => { setModalProvider(null); setApiKeyInput(''); setShowApiKey(false); }}
-                  className="flex-1 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-xs font-semibold text-slate-300"
+                  className="provider-modal-cancel flex-1 py-2.5 rounded-xl text-sm font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-xs font-semibold text-white flex items-center justify-center gap-2 shadow-lg shadow-violet-950/60"
+                  className="provider-modal-save flex-1 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
                 >
                   {isSubmitting ? 'Encrypting & Saving...' : 'Save Encrypted Key'}
                 </button>

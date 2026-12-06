@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { Env } from '../index.js';
+import { isAllowedClientOrigin } from '../utils/origin.js';
 import { requireAuth, AuthContext } from '../middleware/auth.js';
 import { decryptCredential } from '../security/crypto.js';
 import { ProviderRegistry } from '@evolve-ai/provider-sdk';
@@ -14,6 +15,20 @@ export const chatRouter = new Hono<{ Bindings: Env; Variables: AuthContext }>();
 chatRouter.use('*', requireAuth);
 
 const registry = ProviderRegistry.getInstance();
+
+async function isAdminConfiguredModel(db: D1Database, providerType: ProviderType, model: string) {
+  const configured = await db.prepare(
+    'SELECT 1 FROM platform_provider_credentials WHERE provider_type = ? AND default_model = ? AND is_active = 1'
+  ).bind(providerType, model).first();
+  return Boolean(configured);
+}
+
+async function conversationMatchesMode(db: D1Database, conversationId: string, userId: string, accessMode: 'platform' | 'byok') {
+  const conversation = await db.prepare(
+    'SELECT access_mode FROM conversations WHERE id = ? AND user_id = ?'
+  ).bind(conversationId, userId).first<{ access_mode: string }>();
+  return conversation?.access_mode === accessMode;
+}
 
 /**
  * Note on Cross-Isolate Stream Cancellation:
@@ -129,19 +144,22 @@ async function getDecryptedCredential(
   secret: string,
   userId: string,
   providerType: ProviderType,
-  explicitCredentialId?: string
+  explicitCredentialId?: string,
+  accessMode?: 'platform' | 'byok'
 ) {
   let query = 'SELECT id, provider_type, encrypted_key, key_iv, encryption_version, custom_endpoint FROM provider_credentials WHERE user_id = ? AND provider_type = ? AND is_active = 1';
   const params: any[] = [userId, providerType];
 
-  if (explicitCredentialId) {
+  if (accessMode === 'platform') {
+    query = '';
+  } else if (explicitCredentialId) {
     query += ' AND id = ?';
     params.push(explicitCredentialId);
   } else {
     query += ' ORDER BY is_default DESC, created_at DESC LIMIT 1';
   }
 
-  const cred = await db.prepare(query).bind(...params).first<any>();
+  const cred = query ? await db.prepare(query).bind(...params).first<any>() : null;
   if (cred) {
     const rawKey = await decryptCredential(
       {
@@ -159,6 +177,10 @@ async function getDecryptedCredential(
   // a fallback for provider requests that do not select a particular BYOK key.
   if (explicitCredentialId) {
     throw new Error(`The selected API key is not available for provider "${providerType}".`);
+  }
+
+  if (accessMode === 'byok') {
+    throw new Error(`Connect your own API key for provider "${providerType}" in Settings to use BYOK chat.`);
   }
 
   const platformCredential = await db.prepare(
@@ -193,14 +215,23 @@ chatRouter.post('/generate', async (c) => {
     return c.json({ success: false, error: { code: 'BAD_REQUEST', message: 'Invalid JSON body' } }, 400);
   }
 
-  const { conversationId, providerType, model, messages, systemPrompt, temperature, maxTokens, credentialId } = body;
+  const { conversationId, providerType, model, messages, systemPrompt, temperature, maxTokens, credentialId, accessMode } = body;
 
   if (!providerType || !model || !messages || !Array.isArray(messages)) {
     return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'providerType, model, and messages array are required.' } }, 400);
   }
+  if (accessMode !== undefined && accessMode !== 'platform' && accessMode !== 'byok') {
+    return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'accessMode must be platform or byok.' } }, 400);
+  }
+  if (conversationId && accessMode && !(await conversationMatchesMode(c.env.DB, conversationId, user.id, accessMode))) {
+    return c.json({ success: false, error: { code: 'CHAT_MODE_MISMATCH', message: 'This conversation belongs to the other chat mode.' } }, 400);
+  }
+  if (accessMode === 'platform' && !(await isAdminConfiguredModel(c.env.DB, providerType, model))) {
+    return c.json({ success: false, error: { code: 'MODEL_UNAVAILABLE', message: 'Choose a model enabled by the platform administrator.' } }, 400);
+  }
 
   try {
-    const cred = await getDecryptedCredential(c.env.DB, c.env.ENCRYPTION_SECRET, user.id, providerType, credentialId);
+    const cred = await getDecryptedCredential(c.env.DB, c.env.ENCRYPTION_SECRET, user.id, providerType, credentialId, accessMode);
     const adapter = registry.get(providerType);
 
     const latestPrompt = messages.filter((m: any) => m.role === 'user').pop()?.content || '';
@@ -297,15 +328,24 @@ chatRouter.post('/stream', async (c) => {
     return c.json({ success: false, error: { code: 'BAD_REQUEST', message: 'Invalid JSON body' } }, 400);
   }
 
-  const { conversationId, providerType, model, messages, systemPrompt, temperature, maxTokens, credentialId } = body;
+  const { conversationId, providerType, model, messages, systemPrompt, temperature, maxTokens, credentialId, accessMode } = body;
 
   if (!providerType || !model || !messages || !Array.isArray(messages)) {
     return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'providerType, model, and messages array are required.' } }, 400);
   }
+  if (accessMode !== undefined && accessMode !== 'platform' && accessMode !== 'byok') {
+    return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'accessMode must be platform or byok.' } }, 400);
+  }
+  if (conversationId && accessMode && !(await conversationMatchesMode(c.env.DB, conversationId, user.id, accessMode))) {
+    return c.json({ success: false, error: { code: 'CHAT_MODE_MISMATCH', message: 'This conversation belongs to the other chat mode.' } }, 400);
+  }
+  if (accessMode === 'platform' && !(await isAdminConfiguredModel(c.env.DB, providerType, model))) {
+    return c.json({ success: false, error: { code: 'MODEL_UNAVAILABLE', message: 'Choose a model enabled by the platform administrator.' } }, 400);
+  }
 
   let cred;
   try {
-    cred = await getDecryptedCredential(c.env.DB, c.env.ENCRYPTION_SECRET, user.id, providerType, credentialId);
+    cred = await getDecryptedCredential(c.env.DB, c.env.ENCRYPTION_SECRET, user.id, providerType, credentialId, accessMode);
   } catch (err: any) {
     return c.json({ success: false, error: { code: 'CREDENTIAL_ERROR', message: err.message } }, 400);
   }
@@ -445,11 +485,7 @@ chatRouter.post('/stream', async (c) => {
   })();
 
   const origin = c.req.header('Origin');
-  const allowedOrigins = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test'
-    ? ['http://localhost:5173', 'http://127.0.0.1:5173']
-    : [];
-  if (c.env.CLIENT_ORIGIN && !allowedOrigins.includes(c.env.CLIENT_ORIGIN)) allowedOrigins.push(c.env.CLIENT_ORIGIN);
-  const corsHeaders: Record<string, string> = origin && allowedOrigins.includes(origin)
+  const corsHeaders: Record<string, string> = origin && isAllowedClientOrigin(origin, c.env)
     ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Vary': 'Origin' }
     : {};
 

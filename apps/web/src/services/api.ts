@@ -15,7 +15,29 @@ import {
   Project,
 } from '@evolve-ai/shared-types';
 
-const API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8787';
+// Follow the host used to open the frontend so LAN clients reach the worker on
+// the same machine. Production deployments should set VITE_API_URL explicitly.
+const API_HOST = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
+const API_BASE = (() => {
+  const configuredBase = (import.meta as any).env?.VITE_API_URL;
+  if (!configuredBase) return `http://${API_HOST}:8787`;
+
+  // Older local .env files pin this to localhost. On a LAN page, localhost
+  // means the visitor's device, so carry that override to the frontend host.
+  if ((import.meta as any).env?.DEV && typeof window !== 'undefined') {
+    try {
+      const url = new URL(configuredBase, window.location.origin);
+      const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      if (isLoopback(url.hostname) && !isLoopback(window.location.hostname)) {
+        url.hostname = window.location.hostname;
+      }
+      return url.toString().replace(/\/$/, '');
+    } catch {
+      // Keep an invalid explicit value visible as a normal request failure.
+    }
+  }
+  return configuredBase;
+})();
 
 export const HealthApi = {
   async isOnline(): Promise<boolean> {
@@ -128,8 +150,26 @@ export const ProvidersApi = {
     return res.data || [];
   },
   async getCredentials(): Promise<ProviderCredentialPublic[]> {
-    const res = await apiRequest<ProviderCredentialPublic[]>('/providers/credentials');
-    return res.data || [];
+    const res = await apiRequest<Array<{
+      id: string;
+      provider_type: ProviderType;
+      label: string;
+      masked_key: string;
+      default_model: string;
+      is_active: number | boolean;
+      created_at: string;
+      updated_at: string;
+    }>>('/providers/credentials');
+    return (res.data || []).map((row) => ({
+      id: row.id,
+      providerType: row.provider_type,
+      label: row.label,
+      maskedKey: row.masked_key,
+      defaultModel: row.default_model,
+      isActive: Boolean(row.is_active),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
   },
   async getPlatform(): Promise<Array<{ providerType: ProviderType; defaultModel: string }>> {
     const res = await apiRequest<Array<{ provider_type: ProviderType; default_model: string }>>('/providers/platform');
@@ -161,8 +201,8 @@ export const ProvidersApi = {
 
 // Conversations & Messages API
 export const ConversationsApi = {
-  async list(): Promise<Conversation[]> {
-    const res = await apiRequest<any[]>('/conversations');
+  async list(accessMode: 'platform' | 'byok'): Promise<Conversation[]> {
+    const res = await apiRequest<any[]>(`/conversations?accessMode=${accessMode}`);
     return (res.data || []).map(mapConversation);
   },
   async get(id: string): Promise<{ conversation: Conversation; messages: Message[] } | null> {
@@ -170,10 +210,10 @@ export const ConversationsApi = {
     if (!res.data) return null;
     return { conversation: mapConversation(res.data.conversation), messages: (res.data.messages || []).map(mapMessage) };
   },
-  async create(data: { title?: string; providerType: ProviderType; model: string; projectId?: string | null }): Promise<Conversation | null> {
+  async create(data: { title?: string; providerType: ProviderType; model: string; projectId?: string | null; accessMode: 'platform' | 'byok' }): Promise<Conversation | null> {
     const res = await apiRequest<{ id: string; title: string }>('/conversations', { method: 'POST', body: JSON.stringify(data) });
     if (!res.data) return null;
-    return { id: res.data.id, userId: '', projectId: data.projectId || null, title: res.data.title, providerType: data.providerType, model: data.model, isTemporary: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    return { id: res.data.id, userId: '', projectId: data.projectId || null, title: res.data.title, providerType: data.providerType, model: data.model, accessMode: data.accessMode, isTemporary: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   },
   async delete(id: string) {
     return apiRequest(`/conversations/${id}`, { method: 'DELETE' });
@@ -188,6 +228,7 @@ function mapConversation(row: any): Conversation {
     title: row.title,
     providerType: row.providerType ?? row.provider_type,
     model: row.model,
+    accessMode: row.accessMode ?? row.access_mode ?? 'platform',
     isTemporary: Boolean(row.isTemporary ?? row.is_temporary),
     createdAt: row.createdAt ?? row.created_at,
     updatedAt: row.updatedAt ?? row.updated_at,
@@ -235,6 +276,7 @@ export const ChatApi = {
       conversationId?: string;
       providerType: ProviderType;
       model: string;
+      accessMode?: 'platform' | 'byok';
       messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
       temperature?: number;
       maxTokens?: number;
@@ -243,7 +285,7 @@ export const ChatApi = {
     onComplete: (fullContent: string) => void,
     onError: (err: string) => void,
     signal?: AbortSignal
-  ) {
+  ): Promise<boolean> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -265,13 +307,13 @@ export const ChatApi = {
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         onError(json.error?.message || `HTTP ${res.status}`);
-        return;
+        return false;
       }
 
       const reader = res.body?.getReader();
       if (!reader) {
         onError('Response body stream is not available');
-        return;
+        return false;
       }
 
       const decoder = new TextDecoder();
@@ -291,7 +333,7 @@ export const ChatApi = {
             const dataStr = trimmed.substring(6).trim();
             if (dataStr === '[DONE]') {
               onComplete(accumulated);
-              return;
+              return true;
             }
             try {
               const event = JSON.parse(dataStr);
@@ -300,6 +342,8 @@ export const ChatApi = {
                 onDelta(event.content);
               } else if (event.type === 'error') {
                 onError(event.error || 'Stream error occurred');
+                await reader.cancel();
+                return false;
               }
             } catch {
               // ignore partial json
@@ -308,11 +352,14 @@ export const ChatApi = {
         }
       }
       onComplete(accumulated);
+      return true;
     } catch (err: any) {
       if (err.name === 'AbortError') {
         onComplete(accumulated);
+        return true;
       } else {
         onError(err.message || 'Stream connection failed');
+        return false;
       }
     }
   },

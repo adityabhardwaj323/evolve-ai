@@ -68,6 +68,7 @@ export interface Conversation {
   title: string;
   providerType: ProviderType;
   model: string;
+  accessMode: 'platform' | 'byok';
   isTemporary: boolean;
   createdAt: string;
   updatedAt: string;
