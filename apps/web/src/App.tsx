@@ -281,7 +281,7 @@ export default function App() {
         <header className="app-topbar h-[76px] border-b border-white/[0.06] px-5 md:px-8 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 text-sm">
             <div className="h-8 w-8 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center justify-center"><Layers className="h-4 w-4 text-violet-300" /></div>
-            <div><span className="block text-[10px] uppercase tracking-[0.16em] text-slate-600">EvolveAI / Workspace</span><span className="block text-sm font-medium text-slate-200 capitalize mt-0.5">{activeTab}</span></div>
+            <div><span className="block text-[10px] uppercase tracking-[0.16em] text-slate-600">EvolveAI / Personal intelligence</span><span className="block text-sm font-medium text-slate-200 mt-0.5">{navigationItems.find((item) => item.id === activeTab)?.label || 'Workspace'}</span></div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -299,7 +299,6 @@ export default function App() {
               credentials={credentials}
               platformProviders={platformProviders}
               onNavigate={setActiveTab}
-              hasConnectedProvider={credentials.length > 0 || platformProviders.length > 0}
             />
           )}
           {activeTab === 'workspace' && (
@@ -453,7 +452,23 @@ function LandingPage({
 
         <section id="how-it-works" className="landing-process border-y border-white/[0.055]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-16 md:py-20"><div className="eyebrow"><Zap className="h-3.5 w-3.5"/> A SIMPLE START</div><div className="mt-7 grid md:grid-cols-3 gap-7">{[{n:'01',t:'Connect a model',d:'Use a key you own. EvolveAI encrypts it and keeps it on the server.'},{n:'02',t:'Bring your work together',d:'Create projects and keep related conversations and goals organized.'},{n:'03',t:'Build context with control',d:'Review memory candidates, choose what to keep, and control when memories are used.'}].map((item) => <div key={item.n} className="flex gap-4"><span className="process-number">{item.n}</span><div><h3 className="text-sm font-medium text-white">{item.t}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{item.d}</p></div></div>)}</div></div></section>
 
-        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24"><div className="grid lg:grid-cols-2 gap-5"><article className="access-card access-card-byo rounded-2xl p-6 md:p-8"><div className="feature-icon"><KeyRound className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Available now</p><h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2><p className="mt-3 text-sm leading-6 text-slate-400">Connect your own supported provider key and use it for your requests. Your provider may charge your account directly.</p></article><article className="access-card access-card-platform rounded-2xl p-6 md:p-8"><div className="feature-icon"><Sparkles className="h-[18px] w-[18px]"/></div><p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Owner-funded access</p><h2 className="mt-2 text-xl font-semibold text-white">Use EvolveAI provider access</h2><p className="mt-3 text-sm leading-6 text-slate-400">When the owner enables a provider, you can chat without adding your own key. Requests use the owner’s provider account and are subject to that provider’s pricing and limits. Your BYOK key takes priority when connected.</p></article></div><div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Use the chatbot <ArrowUpRight className="h-4 w-4"/></button></div></section>
+        <section id="keys" className="max-w-7xl mx-auto px-5 md:px-8 py-20 md:py-24">
+          <div className="grid lg:grid-cols-2 gap-5">
+            <article className="access-card access-card-byo rounded-2xl p-6 md:p-8">
+              <div className="feature-icon"><KeyRound className="h-[18px] w-[18px]" /></div>
+              <p className="mt-5 text-[10px] tracking-[.18em] uppercase text-violet-200">Your provider account</p>
+              <h2 className="mt-2 text-xl font-semibold text-white">Bring your own key</h2>
+              <p className="mt-3 text-sm leading-6 text-slate-400">Connect a supported provider key in Settings, then choose your models in the separate BYOK chat. Your provider may charge your account directly.</p>
+            </article>
+            <article className="access-card access-card-platform rounded-2xl p-6 md:p-8">
+              <div className="feature-icon"><Sparkles className="h-[18px] w-[18px]" /></div>
+              <p className="mt-5 text-[10px] tracking-[.18em] uppercase text-sky-200">Admin-enabled models</p>
+              <h2 className="mt-2 text-xl font-semibold text-white">Use platform access</h2>
+              <p className="mt-3 text-sm leading-6 text-slate-400">Choose a model enabled by your administrator in the shared chat. Requests use the platform provider account and are billed according to that provider’s pricing and limits. Platform and BYOK chats keep separate histories.</p>
+            </article>
+          </div>
+          <div className="mt-8 text-center"><button onClick={() => scrollToAccess('register')} className="primary-action !px-5 !py-3">Use the chatbot <ArrowUpRight className="h-4 w-4" /></button></div>
+        </section>
       </main>
 
       <footer className="border-t border-white/[0.06]"><div className="max-w-7xl mx-auto px-5 md:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-slate-600"><span>© {new Date().getFullYear()} EvolveAI · Your models. Your context.</span><span className="flex items-center gap-1.5"><LockKeyhole className="h-3 w-3 text-emerald-400"/>Your memories stay under your control.</span></div></footer>
@@ -773,16 +788,17 @@ function DashboardView({
   credentials,
   platformProviders,
   onNavigate,
-  hasConnectedProvider,
 }: {
   credentials: ProviderCredentialPublic[];
   platformProviders: PlatformProvider[];
   onNavigate: (tab: ActiveTab) => void;
-  hasConnectedProvider: boolean;
 }) {
   const [memoryStats, setMemoryStats] = useState<any>(null);
   const [projectCount, setProjectCount] = useState<number | null>(null);
   const availableProviderCount = new Set([...credentials.map((credential) => credential.providerType), ...platformProviders.map((provider) => provider.providerType)]).size;
+  const hasPersonalAccess = credentials.length > 0;
+  const hasPlatformAccess = platformProviders.length > 0;
+  const hasAnyAccess = hasPersonalAccess || hasPlatformAccess;
   useEffect(() => {
     MemoryApi.getStats().then(setMemoryStats).catch(() => setMemoryStats(null));
     ProjectsApi.list().then((projects) => setProjectCount(projects.length)).catch(() => setProjectCount(null));
@@ -803,23 +819,21 @@ function DashboardView({
               Keep projects and useful context together while choosing the model that fits the work.
             </p>
             <div className="pt-1 flex flex-wrap items-center gap-3">
-              {hasConnectedProvider ? (
-                <button onClick={() => onNavigate('workspace')} className="primary-action"><MessageSquare className="h-4 w-4" /> Start a conversation <ArrowUpRight className="h-4 w-4" /></button>
-              ) : (
-                <button onClick={() => onNavigate('settings')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>
-              )}
+              {hasPlatformAccess && <button onClick={() => onNavigate('workspace')} className="primary-action"><MessageSquare className="h-4 w-4" /> Use shared models <ArrowUpRight className="h-4 w-4" /></button>}
+              {hasPersonalAccess && <button onClick={() => onNavigate('byok')} className={hasPlatformAccess ? 'secondary-action' : 'primary-action'}><KeyRound className="h-4 w-4" /> Chat with your key <ArrowUpRight className="h-4 w-4" /></button>}
+              {!hasAnyAccess && <button onClick={() => onNavigate('settings')} className="primary-action"><KeyRound className="h-4 w-4" /> Add your API key <ArrowUpRight className="h-4 w-4" /></button>}
               <button onClick={() => onNavigate('projects')} className="secondary-action"><FolderKanban className="h-4 w-4" /> Explore projects</button>
             </div>
-            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1"><LockKeyhole className="h-3.5 w-3.5 text-emerald-400" /> Your provider key is encrypted before storage. Usage may be billed by your provider.</p>
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1"><LockKeyhole className="h-3.5 w-3.5 text-emerald-400" /> {hasPersonalAccess ? 'Your provider key is encrypted before storage. Usage may be billed by your provider.' : hasPlatformAccess ? 'Shared chat uses models enabled by your platform administrator.' : 'Connect your provider key or use platform models when available.'}</p>
           </div>
           <div className="setup-card hidden lg:block">
-            <div className="flex items-center justify-between mb-5"><span className="text-xs font-medium text-slate-300">Your setup</span><span className="text-[10px] text-slate-500">{hasConnectedProvider ? 'READY' : '1 MIN'}</span></div>
+            <div className="flex items-center justify-between mb-5"><span className="text-xs font-medium text-slate-300">Choose a chat</span><span className="text-[10px] text-slate-500">{hasAnyAccess ? 'READY' : 'GET STARTED'}</span></div>
             <div className="space-y-4">
-              <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-done' : 'step-current'}`}>{hasConnectedProvider ? '✓' : '1'}</span><div><span className="block text-xs text-slate-200">Connect a model</span><span className="block mt-1 text-[10px] text-slate-500">Use your own provider key</span></div></div>
+              <div className="setup-step"><span className={`step-dot ${hasPlatformAccess ? 'step-done' : ''}`}>{hasPlatformAccess ? '✓' : '1'}</span><div><span className="block text-xs text-slate-200">Admin-provided models</span><span className="block mt-1 text-[10px] text-slate-500">{hasPlatformAccess ? `${platformProviders.length} provider${platformProviders.length === 1 ? '' : 's'} available` : 'No shared models enabled'}</span></div></div>
               <div className="setup-line" />
-              <div className="setup-step"><span className={`step-dot ${hasConnectedProvider ? 'step-current' : ''}`}>2</span><div><span className="block text-xs text-slate-200">Start a workspace</span><span className="block mt-1 text-[10px] text-slate-500">Keep chats with your projects</span></div></div>
+              <div className="setup-step"><span className={`step-dot ${hasPersonalAccess ? 'step-done' : ''}`}>{hasPersonalAccess ? '✓' : '2'}</span><div><span className="block text-xs text-slate-200">Bring your own key</span><span className="block mt-1 text-[10px] text-slate-500">{hasPersonalAccess ? `${credentials.length} personal key${credentials.length === 1 ? '' : 's'} connected` : 'Connect a key in Settings'}</span></div></div>
             </div>
-            <button onClick={() => onNavigate(hasConnectedProvider ? 'workspace' : 'settings')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasConnectedProvider ? 'Continue to workspace' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
+            <button onClick={() => onNavigate(hasPlatformAccess ? 'workspace' : hasPersonalAccess ? 'byok' : 'settings')} className="w-full mt-6 pt-3 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-violet-200 hover:text-white transition-colors"><span>{hasPlatformAccess ? 'Open shared chat' : hasPersonalAccess ? 'Open BYOK chat' : 'Connect your first key'}</span><ArrowUpRight className="h-3.5 w-3.5" /></button>
           </div>
         </div>
       </div>
@@ -939,7 +953,7 @@ function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
         <section className="rounded-2xl border border-white/[0.075] bg-white/[0.02] overflow-hidden">
           <div className="p-5 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Platform provider keys</h3><p className="mt-1 text-xs text-slate-500">Keys entered here are encrypted and shared server-side. Provider usage is billed to your account.</p></div><button onClick={() => { setKeyError(''); setShowKeyForm((visible) => !visible); }} className="secondary-action self-start"><Plus className="h-3.5 w-3.5" /> Add platform key</button></div>
           <div className="p-5 space-y-4">
-            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-[11px] leading-5 text-amber-100/70">Enabled providers are available to all signed-in users who have not connected their own key for that provider. Requests use your provider account and have no EvolveAI token cap; provider pricing and provider-side limits still apply.</div>
+            <div className="p-3 rounded-xl border border-amber-300/10 bg-amber-300/[0.035] text-xs leading-5 text-amber-100/70">Shared chat is available to signed-in users when you enable a provider. Requests use your provider account and are billed under its pricing and limits. BYOK chat uses each user’s own key, and chat histories remain separate.</div>
             {keyError && <div className="p-3 rounded-xl border border-rose-300/15 bg-rose-300/[0.04] text-xs text-rose-200">{keyError}</div>}
             {platformKeys.length === 0 ? <p className="py-3 text-xs text-slate-500">No platform keys saved. Add a provider key here; it will remain masked after saving.</p> : <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{platformKeys.map((key) => <article key={key.id} className="provider-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className="provider-mark">{key.provider_type.slice(0,1).toUpperCase()}</span><div><h4 className="text-xs font-medium text-slate-200">{key.label}</h4><p className="text-[10px] text-slate-500 capitalize mt-1">{key.provider_type} · {key.default_model}</p></div></div><span className="text-[10px] font-mono text-slate-500">{key.masked_key}</span></div><button onClick={() => void removePlatformKey(key.provider_type)} className="mt-4 pt-3 border-t border-white/[0.06] w-full text-left text-[10px] text-rose-300/80 hover:text-rose-200">Remove key</button></article>)}</div>}
             {showKeyForm && <form onSubmit={savePlatformKey} className="grid md:grid-cols-2 gap-4 rounded-xl border border-violet-300/15 bg-violet-300/[0.025] p-4">

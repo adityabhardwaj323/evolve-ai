@@ -191,6 +191,55 @@ body { background-image: none !important; }
   .landing-shell *, .landing-shell *::before, .landing-shell *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 
+/* Light theme contrast and form controls across every signed-in page. */
+:root {
+  --ui-muted: #5f6b7a;
+}
+[class~="text-slate-500"], [class~="text-slate-600"] { color: var(--ui-muted) !important; }
+[class*="text-amber-"] { color: #80530e !important; }
+[class*="text-rose-"] { color: #a33443 !important; }
+[class*="text-emerald-"] { color: #247453 !important; }
+[class*="text-sky-"] { color: #286189 !important; }
+[class*="text-blue-"] { color: #315b9a !important; }
+[class*="bg-amber-"] { background-color: #fff7e8 !important; }
+[class*="bg-rose-"] { background-color: #fff1f2 !important; }
+.app-main input:not([type="checkbox"]):not([type="radio"]),
+.app-main select,
+.app-main textarea {
+  border-color: #cfd6e0 !important;
+  background-color: #fff !important;
+  color: #202a39 !important;
+  color-scheme: light;
+}
+.app-main input::placeholder,
+.app-main textarea::placeholder { color: #697586 !important; opacity: 1; }
+.app-main input:focus,
+.app-main select:focus,
+.app-main textarea:focus { border-color: #667db5 !important; outline: none; box-shadow: 0 0 0 3px rgba(83,103,165,.14) !important; }
+.app-main input[type="checkbox"], .app-main input[type="radio"] { accent-color: #5367a5; }
+.app-main option { background: #fff; color: #202a39; }
+:where(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid rgba(83,103,165,.45);
+  outline-offset: 2px;
+}
+button:disabled { cursor: not-allowed; }
+.service-indicator { border-color: #d5dbe5; color: #5f6b7a; background: #f7f8fa; }
+.service-up { border-color: #b9dfcd; color: #247453; background: #edf7f1; }
+.service-down { border-color: #edc2c8; color: #a33443; background: #fff1f2; }
+.step-dot { border-color: #d5dbe5; color: #5f6b7a; background: #f3f5f8; }
+.step-current { border-color: #c8d1e5; color: #465b98; background: #eef1f8; }
+.step-done { border-color: #b9dfcd; color: #247453; background: #edf7f1; }
+.metric-link { color: #465b98; }
+.metric-link:hover { color: #354a83; }
+.connection-count { border-color: #d5dbe5; color: #5f6b7a; background: #f7f8fa; }
+.workspace-kicker, .workspace-control { color: #5f6b7a; }
+.workspace-conversation-meta, .workspace-history-empty, .workspace-history-footer,
+.workspace-feedback, .workspace-composer-hint, .workspace-composer-model,
+.workspace-welcome p { color: #5f6b7a; }
+.workspace-history-empty svg { color: #697586; }
+.workspace-welcome .workspace-kicker { color: #5f6b7a; }
+.workspace-composer-input::placeholder { color: #697586; }
+
 /* Chat workspace */
 .workspace-frame {
   --workspace-border: #e4e8f0;
