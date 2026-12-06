@@ -27,6 +27,9 @@ import {
   Eye,
   EyeOff,
   LockKeyhole,
+  Paperclip,
+  FileText,
+  X,
 } from 'lucide-react';
 import {
   ProviderMetadata,
@@ -978,6 +981,8 @@ function WorkspaceView({
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputPrompt, setInputPrompt] = useState('');
+  const [attachedDocuments, setAttachedDocuments] = useState<Array<{ id: string; name: string; content: string }>>([]);
+  const [attachmentError, setAttachmentError] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
@@ -993,6 +998,7 @@ function WorkspaceView({
   const [correctionText, setCorrectionText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
   const availableProviders = supportedProviders.filter((provider) => accessMode === 'platform'
     ? platformProviders.some((item) => item.providerType === provider.id)
     : credentials.some((item) => item.providerType === provider.id));
@@ -1083,9 +1089,55 @@ function WorkspaceView({
     }
   };
 
+  const handleAddDocuments = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setAttachmentError('');
+    const allowedExtensions = new Set(['txt', 'md', 'csv', 'json', 'html', 'xml', 'yaml', 'yml', 'log']);
+    const maxDocuments = 5;
+    const maxFileBytes = 1 * 1024 * 1024;
+    const maxCombinedCharacters = 250_000;
+    const remainingSlots = maxDocuments - attachedDocuments.length;
+    if (remainingSlots <= 0) {
+      setAttachmentError('You can attach up to 5 documents to one message.');
+      return;
+    }
+
+    const added: Array<{ id: string; name: string; content: string }> = [];
+    let combinedCharacters = attachedDocuments.reduce((total, document) => total + document.content.length, 0);
+    for (const file of Array.from(files).slice(0, remainingSlots)) {
+      const extension = file.name.split('.').pop()?.toLowerCase() || '';
+      if (!allowedExtensions.has(extension)) {
+        setAttachmentError(`${file.name} is not a supported text document. Choose TXT, Markdown, CSV, JSON, HTML, XML, YAML, or LOG files.`);
+        continue;
+      }
+      if (file.size > maxFileBytes) {
+        setAttachmentError(`${file.name} is larger than the 1 MB per-file limit.`);
+        continue;
+      }
+      try {
+        const content = await file.text();
+        if (!content.trim()) {
+          setAttachmentError(`${file.name} is empty.`);
+          continue;
+        }
+        if (combinedCharacters + content.length > maxCombinedCharacters) {
+          setAttachmentError('Attached documents can contain up to 250,000 characters in total.');
+          break;
+        }
+        added.push({ id: crypto.randomUUID(), name: file.name, content });
+        combinedCharacters += content.length;
+      } catch {
+        setAttachmentError(`Could not read ${file.name}.`);
+      }
+    }
+    if (added.length) setAttachedDocuments((current) => [...current, ...added]);
+    if (files.length > remainingSlots) setAttachmentError(`Only ${remainingSlots} more document${remainingSlots === 1 ? '' : 's'} can be attached.`);
+    if (documentInputRef.current) documentInputRef.current.value = '';
+  };
+
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputPrompt.trim() || isStreaming) return;
+    if ((!inputPrompt.trim() && attachedDocuments.length === 0) || isStreaming) return;
 
     // Check if provider is connected
     const hasAccess = accessMode === 'byok'
@@ -1117,7 +1169,7 @@ function WorkspaceView({
       conversationId: convId || '',
       userId: '',
       role: 'user',
-      content: inputPrompt,
+      content: `${inputPrompt.trim() || 'Please review the attached document(s).'}${attachedDocuments.map((document) => `\n\n[Attached document: ${document.name.replace(/[\r\n\]]/g, ' ')}]\n${document.content}`).join('')}`,
       createdAt: new Date().toISOString(),
     };
 
@@ -1134,6 +1186,8 @@ function WorkspaceView({
 
     setMessages((prev) => [...prev, userMsg, assistantMsgPlaceholder]);
     setInputPrompt('');
+    setAttachedDocuments([]);
+    setAttachmentError('');
     setIsStreaming(true);
 
     const controller = new AbortController();
@@ -1352,8 +1406,13 @@ function WorkspaceView({
               </div>
             </div>
           )}
-          {messages.map((msg) => (
-            <div
+          {messages.map((msg) => {
+            const documentMarker = /\n\n\[Attached document: ([^\]]+)\]\n/g;
+            const documentNames = Array.from(msg.content.matchAll(documentMarker), (match) => match[1]);
+            const visibleContent = msg.role === 'user'
+              ? msg.content.split(documentMarker)[0]
+              : msg.content;
+            return <div
               key={msg.id}
               className={`workspace-message ${
                 msg.role === 'user' ? 'workspace-message-user' : 'workspace-message-assistant'
@@ -1372,7 +1431,10 @@ function WorkspaceView({
                       : 'workspace-message-bubble-assistant'
                   }`}
                 >
-                  {msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
+                  {msg.role === 'user' ? <>
+                    {visibleContent || (documentNames.length ? 'Please review the attached document(s).' : '')}
+                    {documentNames.length > 0 && <div className="workspace-message-documents">{documentNames.map((name, index) => <span key={`${msg.id}-${index}`}><FileText className="h-3.5 w-3.5" />{name}</span>)}</div>}
+                  </> : msg.content || (isStreaming ? <span className="animate-pulse">Thinking...</span> : '')}
                 </div>
                 {msg.role === 'assistant' && msg.content && !isStreaming && (
                   <div className="workspace-feedback">
@@ -1390,15 +1452,35 @@ function WorkspaceView({
                   </form>
                 )}
               </div>
-            </div>
-          ))}
+            </div>;
+          })}
           {feedbackError && <p role="alert" className="workspace-feedback-error">{feedbackError}</p>}
           <div ref={chatEndRef} />
         </div>
 
         {/* Composer */}
         <div className="workspace-composer-wrap">
+          <input
+            ref={documentInputRef}
+            type="file"
+            accept=".txt,.md,.csv,.json,.html,.xml,.yaml,.yml,.log,text/plain,text/markdown,text/csv,application/json,text/html,application/xml"
+            multiple
+            className="sr-only"
+            aria-label="Choose documents to attach"
+            onChange={(event) => void handleAddDocuments(event.target.files)}
+          />
+          {attachedDocuments.length > 0 && <div className="workspace-document-list">
+            {attachedDocuments.map((document) => <span className="workspace-document-chip" key={document.id}>
+              <FileText className="h-3.5 w-3.5" />
+              <span title={document.name}>{document.name}</span>
+              <button type="button" aria-label={`Remove ${document.name}`} title="Remove document" onClick={() => setAttachedDocuments((current) => current.filter((item) => item.id !== document.id))}><X className="h-3.5 w-3.5" /></button>
+            </span>)}
+          </div>}
+          {attachmentError && <p className="workspace-document-error" role="alert">{attachmentError}</p>}
           <form onSubmit={handleSendMessage} className="workspace-composer">
+            <button type="button" className="workspace-attach-button" onClick={() => documentInputRef.current?.click()} disabled={isStreaming} aria-label="Add documents" title="Add text documents (TXT, MD, CSV, JSON, HTML, XML, YAML, LOG)">
+              <Paperclip className="h-[18px] w-[18px]" />
+            </button>
             <textarea
               rows={2}
               value={inputPrompt}
@@ -1425,7 +1507,7 @@ function WorkspaceView({
             ) : (
               <button
                 type="submit"
-                disabled={!inputPrompt.trim()}
+                disabled={!inputPrompt.trim() && attachedDocuments.length === 0}
                 aria-label="Send message"
                 title="Send message"
                 className="workspace-send-button"

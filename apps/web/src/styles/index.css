@@ -268,11 +268,23 @@ body { background-image: none !important; }
 .workspace-feedback button:hover { text-decoration: underline; }
 .workspace-feedback-saved { color: #378a6c; }
 .workspace-feedback-error { align-self: center; color: #b83f50; font-size: 12px; }
+.workspace-message-documents { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.workspace-message-documents span, .workspace-document-chip { display: inline-flex; min-width: 0; align-items: center; gap: 6px; border: 1px solid #dce3ef; border-radius: 8px; background: rgba(255,255,255,.72); color: #4f628e; font-size: 10px; }
+.workspace-message-documents span { padding: 5px 8px; }
+.workspace-document-list { display: flex; width: min(100%, 920px); flex-wrap: wrap; gap: 7px; margin: 0 auto 8px; }
+.workspace-document-chip { max-width: 100%; padding: 5px 7px 5px 9px; }
+.workspace-document-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-document-chip button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; color: #76839a; }
+.workspace-document-chip button:hover { color: #b34454; }
+.workspace-document-error { width: min(100%, 920px); margin: 0 auto 8px; color: #b34454; font-size: 11px; }
 .workspace-save-correction { padding: 7px 10px; border-radius: 8px; background: #5367a5; color: #fff; font-size: 11px; font-weight: 600; }
 .workspace-cancel-correction { padding: 7px 9px; color: #657087; font-size: 11px; }
 .workspace-composer-wrap { padding: 12px 22px 14px; border-top: 1px solid #e8ebf1; background: #fff; }
 .workspace-composer { display: flex; align-items: flex-end; gap: 10px; width: min(100%, 920px); margin: 0 auto; padding: 8px; border: 1px solid #dfe4ec; border-radius: 15px; background: #fff; box-shadow: 0 5px 18px rgba(40, 52, 76, .055); transition: border-color .15s ease, box-shadow .15s ease; }
 .workspace-composer:focus-within { border-color: #aab6d2; box-shadow: 0 0 0 3px rgba(83, 103, 165, .08), 0 5px 18px rgba(40, 52, 76, .055); }
+.workspace-attach-button { display: inline-flex; min-height: 42px; width: 42px; flex: 0 0 auto; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: #f2f4f8; color: #657391; transition: background .15s ease, color .15s ease; }
+.workspace-attach-button:hover:not(:disabled) { background: #e8ecf5; color: #465b98; }
+.workspace-attach-button:disabled { cursor: not-allowed; opacity: .5; }
 .workspace-composer-input { min-height: 48px; max-height: 180px; flex: 1; resize: vertical; padding: 11px 12px; border: 0; outline: 0; background: transparent; color: #28354b; font-size: 13px; line-height: 1.5; }
 .workspace-composer-input::placeholder { color: #98a1b0; }
 .workspace-send-button, .workspace-stop-button { display: inline-flex; min-height: 42px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 0; border-radius: 10px; background: #5367a5; color: #fff; font-size: 11px; font-weight: 650; transition: background .15s ease, opacity .15s ease; }
