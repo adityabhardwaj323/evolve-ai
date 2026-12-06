@@ -211,14 +211,15 @@ describe('Milestone 3.1 — Complete Provider Adapters Audit & Verification Test
     ).rejects.toThrowError(/\[REDACTED_API_KEY\]/);
   });
 
-  it('Static catalogues: presented as stale/fallback with unknown status and verification dates', () => {
+  it('Static catalogues: Gemini uses the current free-tier default while other fallbacks stay unknown', () => {
     const gemini = new GeminiAdapter();
     const claude = new ClaudeAdapter();
     const openai = new OpenAIAdapter();
 
     const gModels = gemini.listStaticModels();
     expect(gModels[0].isFallback).toBe(true);
-    expect(gModels[0].status).toBe('unknown');
+    expect(gModels[0].id).toBe('gemini-3.5-flash-lite');
+    expect(gModels[0].status).toBe('active');
     expect(gModels[0].lastVerifiedDate).toBeDefined();
 
     const cModels = claude.listStaticModels();

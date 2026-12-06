@@ -104,7 +104,7 @@ conversationsRouter.post('/', async (c) => {
       projectId || null,
       title || 'New Conversation',
       providerType || 'gemini',
-      model || 'gemini-1.5-flash',
+      model || 'gemini-3.5-flash-lite',
       accessMode,
       isTemporary ? 1 : 0
     )

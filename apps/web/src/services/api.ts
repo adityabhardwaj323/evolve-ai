@@ -150,8 +150,26 @@ export const ProvidersApi = {
     return res.data || [];
   },
   async getCredentials(): Promise<ProviderCredentialPublic[]> {
-    const res = await apiRequest<ProviderCredentialPublic[]>('/providers/credentials');
-    return res.data || [];
+    const res = await apiRequest<Array<{
+      id: string;
+      provider_type: ProviderType;
+      label: string;
+      masked_key: string;
+      default_model: string;
+      is_active: number | boolean;
+      created_at: string;
+      updated_at: string;
+    }>>('/providers/credentials');
+    return (res.data || []).map((row) => ({
+      id: row.id,
+      providerType: row.provider_type,
+      label: row.label,
+      maskedKey: row.masked_key,
+      defaultModel: row.default_model,
+      isActive: Boolean(row.is_active),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
   },
   async getPlatform(): Promise<Array<{ providerType: ProviderType; defaultModel: string }>> {
     const res = await apiRequest<Array<{ provider_type: ProviderType; default_model: string }>>('/providers/platform');
@@ -267,7 +285,7 @@ export const ChatApi = {
     onComplete: (fullContent: string) => void,
     onError: (err: string) => void,
     signal?: AbortSignal
-  ) {
+  ): Promise<boolean> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -289,13 +307,13 @@ export const ChatApi = {
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         onError(json.error?.message || `HTTP ${res.status}`);
-        return;
+        return false;
       }
 
       const reader = res.body?.getReader();
       if (!reader) {
         onError('Response body stream is not available');
-        return;
+        return false;
       }
 
       const decoder = new TextDecoder();
@@ -315,7 +333,7 @@ export const ChatApi = {
             const dataStr = trimmed.substring(6).trim();
             if (dataStr === '[DONE]') {
               onComplete(accumulated);
-              return;
+              return true;
             }
             try {
               const event = JSON.parse(dataStr);
@@ -324,6 +342,8 @@ export const ChatApi = {
                 onDelta(event.content);
               } else if (event.type === 'error') {
                 onError(event.error || 'Stream error occurred');
+                await reader.cancel();
+                return false;
               }
             } catch {
               // ignore partial json
@@ -332,11 +352,14 @@ export const ChatApi = {
         }
       }
       onComplete(accumulated);
+      return true;
     } catch (err: any) {
       if (err.name === 'AbortError') {
         onComplete(accumulated);
+        return true;
       } else {
         onError(err.message || 'Stream connection failed');
+        return false;
       }
     }
   },

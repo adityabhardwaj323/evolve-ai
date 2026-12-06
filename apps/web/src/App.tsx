@@ -894,7 +894,7 @@ function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [showKeyForm, setShowKeyForm] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
   const [keyError, setKeyError] = useState('');
-  const [keyForm, setKeyForm] = useState({ providerType: 'gemini' as ProviderType, label: '', apiKey: '', defaultModel: 'gemini-1.5-flash' });
+  const [keyForm, setKeyForm] = useState({ providerType: 'gemini' as ProviderType, label: '', apiKey: '', defaultModel: 'gemini-3.5-flash-lite' });
 
   useEffect(() => {
     let mounted = true;
@@ -1002,7 +1002,7 @@ function WorkspaceView({
 
   // Model Selection
   const [selectedProvider, setSelectedProvider] = useState<ProviderType>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>('gemini-1.5-flash');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.5-flash-lite');
   const [availableModels, setAvailableModels] = useState<ModelDescriptor[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
@@ -1069,12 +1069,14 @@ function WorkspaceView({
       if (selected.length) setSelectedModel(platformModel!);
       return;
     }
-    const catalog = platformModel && !models.some((model) => model.id === platformModel)
-      ? [...models, { id: platformModel, name: platformModel, provider: pType, isDefault: true }]
+    const credentialModel = credentials.find((credential) => credential.providerType === pType)?.defaultModel;
+    const preferredModel = credentialModel || platformModel;
+    const catalog = preferredModel && !models.some((model) => model.id === preferredModel)
+      ? [...models, { id: preferredModel, name: preferredModel, provider: pType, isDefault: true }]
       : models;
     setAvailableModels(catalog);
     if (catalog.length > 0) {
-      setSelectedModel(platformModel || catalog.find((m) => m.isDefault)?.id || catalog[0].id);
+      setSelectedModel(preferredModel || catalog.find((m) => m.isDefault)?.id || catalog[0].id);
     }
   };
 
@@ -1212,7 +1214,7 @@ function WorkspaceView({
       content: m.content,
     }));
 
-    await ChatApi.stream(
+    const streamSucceeded = await ChatApi.stream(
       {
         conversationId: convId || undefined,
         providerType: selectedProvider,
@@ -1254,7 +1256,7 @@ function WorkspaceView({
       },
       controller.signal
     );
-    if (convId) await loadMessages(convId);
+    if (streamSucceeded && convId) await loadMessages(convId);
   };
 
   const submitMessageFeedback = async (message: Message, helpful: boolean, correction?: string) => {
@@ -1551,7 +1553,7 @@ function CompareView({
   const [isComparing, setIsComparing] = useState(false);
 
   const [providerA, setProviderA] = useState<ProviderType>('gemini');
-  const [modelA, setModelA] = useState('gemini-1.5-flash');
+  const [modelA, setModelA] = useState('gemini-3.5-flash-lite');
 
   const [providerB, setProviderB] = useState<ProviderType>('openai');
   const [modelB, setModelB] = useState('gpt-4o-mini');
