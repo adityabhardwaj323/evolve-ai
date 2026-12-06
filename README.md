@@ -2,6 +2,8 @@
 
 > "Bring your own model. Build your own intelligence. Keep your knowledge evolving."
 
+**Live application:** [evolve-ai-six.vercel.app](https://evolve-ai-six.vercel.app/)
+
 EvolveAI allows every registered user to connect their personal AI providers and API keys (Google Gemini, OpenAI, Claude, Grok, Mistral, OpenRouter). The platform provides an independent intelligence layer for persistent memory, project context, knowledge relationships, response feedback, and continuous evolution.
 
 ---
@@ -20,6 +22,7 @@ EvolveAI allows every registered user to connect their personal AI providers and
 ## Architecture & Documentation
 
 - [Setup Guide](docs/setup.md)
+- [Vercel Deployment Guide](docs/vercel-deployment.md)
 - [System Architecture](docs/architecture.md)
 - [Database Schema](docs/database-schema.md)
 - [Security Model](docs/security.md)
@@ -29,5 +32,3 @@ EvolveAI allows every registered user to connect their personal AI providers and
 
 ## License
 MIT
-
-**Live application:** [evolve-ai-six.vercel.app](https://evolve-ai-six.vercel.app/)
