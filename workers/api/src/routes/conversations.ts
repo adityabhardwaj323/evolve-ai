@@ -11,15 +11,19 @@ conversationsRouter.use('*', requireAuth);
  */
 conversationsRouter.get('/', async (c) => {
   const user = c.get('user');
+  const accessMode = c.req.query('accessMode');
+  if (accessMode !== undefined && accessMode !== 'platform' && accessMode !== 'byok') {
+    return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'accessMode must be platform or byok.' } }, 400);
+  }
 
   const rows = await c.env.DB
     .prepare(
-      `SELECT id, user_id, project_id, title, provider_type, model, is_temporary, created_at, updated_at
+      `SELECT id, user_id, project_id, title, provider_type, model, access_mode, is_temporary, created_at, updated_at
        FROM conversations
-       WHERE user_id = ?
+       WHERE user_id = ? AND (? IS NULL OR access_mode = ?)
        ORDER BY updated_at DESC`
     )
-    .bind(user.id)
+    .bind(user.id, accessMode || null, accessMode || null)
     .all();
 
   return c.json({
@@ -75,7 +79,10 @@ conversationsRouter.post('/', async (c) => {
     return c.json({ success: false, error: { code: 'BAD_REQUEST', message: 'Invalid JSON body' } }, 400);
   }
 
-  const { title, providerType, model, projectId, isTemporary } = body;
+  const { title, providerType, model, projectId, isTemporary, accessMode = 'platform' } = body;
+  if (accessMode !== 'platform' && accessMode !== 'byok') {
+    return c.json({ success: false, error: { code: 'INVALID_INPUT', message: 'accessMode must be platform or byok.' } }, 400);
+  }
   if (projectId) {
     const ownedProject = await c.env.DB.prepare(
       'SELECT id FROM projects WHERE id = ? AND user_id = ?'
@@ -88,8 +95,8 @@ conversationsRouter.post('/', async (c) => {
 
   await c.env.DB
     .prepare(
-      `INSERT INTO conversations (id, user_id, project_id, title, provider_type, model, is_temporary, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+      `INSERT INTO conversations (id, user_id, project_id, title, provider_type, model, access_mode, is_temporary, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
     )
     .bind(
       id,
@@ -98,6 +105,7 @@ conversationsRouter.post('/', async (c) => {
       title || 'New Conversation',
       providerType || 'gemini',
       model || 'gemini-1.5-flash',
+      accessMode,
       isTemporary ? 1 : 0
     )
     .run();

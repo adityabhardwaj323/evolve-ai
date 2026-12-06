@@ -962,11 +962,13 @@ function AdminView({ onRefresh }: { onRefresh: () => Promise<void> }) {
 // 2. AI WORKSPACE VIEW (Streaming, Persistence, History)
 // -------------------------------------------------------------
 function WorkspaceView({
+  accessMode,
   credentials,
   supportedProviders,
   platformProviders,
   onNavigateToProviders,
 }: {
+  accessMode: 'platform' | 'byok';
   credentials: ProviderCredentialPublic[];
   supportedProviders: ProviderMetadata[];
   platformProviders: PlatformProvider[];
@@ -991,6 +993,15 @@ function WorkspaceView({
   const [correctionText, setCorrectionText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const availableProviders = supportedProviders.filter((provider) => accessMode === 'platform'
+    ? platformProviders.some((item) => item.providerType === provider.id)
+    : credentials.some((item) => item.providerType === provider.id));
+
+  useEffect(() => {
+    if (availableProviders.length && !availableProviders.some((provider) => provider.id === selectedProvider)) {
+      setSelectedProvider(availableProviders[0].id);
+    }
+  }, [accessMode, credentials, platformProviders, supportedProviders]);
 
   useEffect(() => {
     loadConversations();
@@ -1005,14 +1016,14 @@ function WorkspaceView({
 
   useEffect(() => {
     loadModelsForProvider(selectedProvider);
-  }, [selectedProvider, platformProviders]);
+  }, [selectedProvider, platformProviders, accessMode]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
   const loadConversations = async () => {
-    const list = await ConversationsApi.list();
+    const list = await ConversationsApi.list(accessMode);
     setConversations(list);
     if (list.length > 0 && !activeConvId) {
       setActiveConvId(list[0].id);
@@ -1032,6 +1043,12 @@ function WorkspaceView({
   const loadModelsForProvider = async (pType: ProviderType) => {
     const models = await ProvidersApi.getSupportedModels(pType);
     const platformModel = platformProviders.find((provider) => provider.providerType === pType)?.defaultModel;
+    if (accessMode === 'platform') {
+      const selected = platformModel ? [{ id: platformModel, name: platformModel, provider: pType, isDefault: true }] : [];
+      setAvailableModels(selected);
+      if (selected.length) setSelectedModel(platformModel!);
+      return;
+    }
     const catalog = platformModel && !models.some((model) => model.id === platformModel)
       ? [...models, { id: platformModel, name: platformModel, provider: pType, isDefault: true }]
       : models;
@@ -1046,6 +1063,7 @@ function WorkspaceView({
       title: 'New Conversation',
       providerType: selectedProvider,
       model: selectedModel,
+      accessMode,
       projectId: selectedProjectId || null,
     });
     if (newConv) {
@@ -1070,10 +1088,11 @@ function WorkspaceView({
     if (!inputPrompt.trim() || isStreaming) return;
 
     // Check if provider is connected
-    const hasCred = credentials.some((c) => c.providerType === selectedProvider);
-    const hasPlatformProvider = platformProviders.some((provider) => provider.providerType === selectedProvider);
-    if (!hasCred && !hasPlatformProvider) {
-      alert(`Connect your ${selectedProvider} API key in Settings, or choose a provider enabled by the platform owner.`);
+    const hasAccess = accessMode === 'byok'
+      ? credentials.some((c) => c.providerType === selectedProvider)
+      : platformProviders.some((provider) => provider.providerType === selectedProvider);
+    if (!hasAccess) {
+      alert(accessMode === 'byok' ? 'Connect a provider key in Settings to use BYOK chat.' : 'No admin provided models are currently available.');
       return;
     }
 
@@ -1083,6 +1102,7 @@ function WorkspaceView({
         title: inputPrompt.slice(0, 30) || 'New Conversation',
         providerType: selectedProvider,
         model: selectedModel,
+        accessMode,
         projectId: selectedProjectId || null,
       });
       if (newConv) {
@@ -1129,6 +1149,7 @@ function WorkspaceView({
         conversationId: convId || undefined,
         providerType: selectedProvider,
         model: selectedModel,
+        accessMode,
         messages: chatHistory,
       },
       (delta) => {
@@ -1258,7 +1279,7 @@ function WorkspaceView({
       <section className="workspace-main">
         {/* Model Bar */}
         <div className="workspace-toolbar">
-          <div className="workspace-toolbar-title"><div className="workspace-title-icon"><Sparkles className="h-4 w-4" /></div><div><span className="workspace-kicker">EVOLVEAI CHAT</span><h2>{activeConvId ? conversations.find((conv) => conv.id === activeConvId)?.title || 'Conversation' : 'New conversation'}</h2></div></div>
+          <div className="workspace-toolbar-title"><div className="workspace-title-icon"><Sparkles className="h-4 w-4" /></div><div><span className="workspace-kicker">{accessMode === 'byok' ? 'YOUR API KEY' : 'ADMIN PROVIDED MODELS'}</span><h2>{activeConvId ? conversations.find((conv) => conv.id === activeConvId)?.title || 'Conversation' : 'New conversation'}</h2></div></div>
           <div className="workspace-controls">
             <label className="workspace-control">
               <span>Project</span>
@@ -1275,12 +1296,10 @@ function WorkspaceView({
               onChange={(e) => setSelectedProvider(e.target.value as ProviderType)}
               className="workspace-select"
             >
-              {supportedProviders.map((p) => {
-                const isConnected = credentials.some((c) => c.providerType === p.id);
-                const isPlatformEnabled = platformProviders.some((provider) => provider.providerType === p.id);
+              {availableProviders.map((p) => {
                 return (
                   <option key={p.id} value={p.id}>
-                    {p.name} {isConnected ? '· Your key' : isPlatformEnabled ? '· Included' : '(Not connected)'}
+                    {p.name} {accessMode === 'byok' ? '· Your key' : '· Included'}
                   </option>
                 );
               })}
@@ -1304,7 +1323,7 @@ function WorkspaceView({
             </label>
           </div>
 
-          {!credentials.some((c) => c.providerType === selectedProvider) && !platformProviders.some((provider) => provider.providerType === selectedProvider) && (
+          {availableProviders.length === 0 && accessMode === 'byok' && (
             <button
               onClick={onNavigateToProviders}
               className="workspace-connect-key"
@@ -1313,6 +1332,7 @@ function WorkspaceView({
               Connect key
             </button>
           )}
+          {availableProviders.length === 0 && accessMode === 'platform' && <div className="px-4 py-2 text-xs text-amber-300">The admin has not enabled any shared models yet.</div>}
         </div>
 
         {/* Message Stream Display */}

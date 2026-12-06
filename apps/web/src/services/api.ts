@@ -161,8 +161,8 @@ export const ProvidersApi = {
 
 // Conversations & Messages API
 export const ConversationsApi = {
-  async list(): Promise<Conversation[]> {
-    const res = await apiRequest<any[]>('/conversations');
+  async list(accessMode: 'platform' | 'byok'): Promise<Conversation[]> {
+    const res = await apiRequest<any[]>(`/conversations?accessMode=${accessMode}`);
     return (res.data || []).map(mapConversation);
   },
   async get(id: string): Promise<{ conversation: Conversation; messages: Message[] } | null> {
@@ -170,10 +170,10 @@ export const ConversationsApi = {
     if (!res.data) return null;
     return { conversation: mapConversation(res.data.conversation), messages: (res.data.messages || []).map(mapMessage) };
   },
-  async create(data: { title?: string; providerType: ProviderType; model: string; projectId?: string | null }): Promise<Conversation | null> {
+  async create(data: { title?: string; providerType: ProviderType; model: string; projectId?: string | null; accessMode: 'platform' | 'byok' }): Promise<Conversation | null> {
     const res = await apiRequest<{ id: string; title: string }>('/conversations', { method: 'POST', body: JSON.stringify(data) });
     if (!res.data) return null;
-    return { id: res.data.id, userId: '', projectId: data.projectId || null, title: res.data.title, providerType: data.providerType, model: data.model, isTemporary: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    return { id: res.data.id, userId: '', projectId: data.projectId || null, title: res.data.title, providerType: data.providerType, model: data.model, accessMode: data.accessMode, isTemporary: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   },
   async delete(id: string) {
     return apiRequest(`/conversations/${id}`, { method: 'DELETE' });
@@ -188,6 +188,7 @@ function mapConversation(row: any): Conversation {
     title: row.title,
     providerType: row.providerType ?? row.provider_type,
     model: row.model,
+    accessMode: row.accessMode ?? row.access_mode ?? 'platform',
     isTemporary: Boolean(row.isTemporary ?? row.is_temporary),
     createdAt: row.createdAt ?? row.created_at,
     updatedAt: row.updatedAt ?? row.updated_at,
@@ -235,6 +236,7 @@ export const ChatApi = {
       conversationId?: string;
       providerType: ProviderType;
       model: string;
+      accessMode?: 'platform' | 'byok';
       messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
       temperature?: number;
       maxTokens?: number;
